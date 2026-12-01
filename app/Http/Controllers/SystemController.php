@@ -50,6 +50,14 @@ class SystemController extends Controller
             Cookie::queue(Cookie::make(LoadStorefront::LOCALE_COOKIE, $locale, 60 * 24 * 365, '/', null, $request->isSecure(), true, false, 'lax'));
         }
 
+        // Back to the page the visitor was on. The form names it (`back`), because a browser
+        // may send no Referer at all; only a path on this site is accepted, never another host.
+        $back = request_string($request, 'back');
+
+        if ($back !== '' && preg_match('#^/(?![/\\\\])[^\s]*$#', $back) === 1 && strlen($back) <= 2000 && ! str_starts_with($back, '/locale')) {
+            return redirect($back);
+        }
+
         return redirect(own_page_or($request));
     }
 

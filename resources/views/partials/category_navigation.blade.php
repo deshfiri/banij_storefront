@@ -4,33 +4,29 @@
         // The marquee scrolls by half its track, so it only loops cleanly when one group is wider
         // than the screen. A short list stays put and scrolls by hand instead.
         $marquee = count($categories) >= 8;
+        $currentSlug = request()->routeIs('categories.show') ? (string) request()->route('slug') : null;
+        $allActive = request()->routeIs('home', 'products.index');
     @endphp
-    <nav class="category-navigation w-full" aria-label="{{ t('nav.categories') }}">
+    <nav class="category-navigation cat-nav-wrap" aria-label="{{ t('nav.categories') }}">
+        <div class="mw">
+            <div class="cat-nav-inner">
+                <a href="{{ route('products.index') }}" class="cat-link category-navigation__all{{ $allActive ? ' is-active' : '' }}">{{ t('nav.all') }}</a>
 
-        <div class="category-navigation__inner">
-
-            {{-- All Products --}}
-            <a href="{{ route('products.index') }}" class="category-navigation__all">
-                {{ t('nav.all') }}
-            </a>
-
-            <div class="category-marquee{{ $marquee ? '' : ' category-marquee--static' }}">
-                <div class="category-marquee__track{{ $marquee ? '' : ' category-marquee__track--static' }}">
-
-                    @foreach ($marquee ? [false, true] : [false] as $isDuplicate)
-                        {{-- The second group repeats the first so the marquee loops without a gap. --}}
-                        <div class="category-marquee__group" @if ($isDuplicate) aria-hidden="true" @endif>
-                            @foreach ($categories as $category)
-                                @continue(($category['slug'] ?? '') === '')
-                                <a @if ($isDuplicate) tabindex="-1" @endif
-                                    href="{{ route('categories.show', ['slug' => (string) $category['slug']]) }}"
-                                    class="category-navigation__link">
-                                    {{ $category['name'] ?? '' }}
-                                </a>
-                            @endforeach
-                        </div>
-                    @endforeach
-
+                <div class="category-marquee{{ $marquee ? '' : ' category-marquee--static' }}">
+                    <div class="category-marquee__track{{ $marquee ? '' : ' category-marquee__track--static' }}">
+                        @foreach ($marquee ? [false, true] : [false] as $isDuplicate)
+                            {{-- The second group repeats the first so the marquee loops without a gap. --}}
+                            <div class="category-marquee__group" @if ($isDuplicate) aria-hidden="true" @endif>
+                                @foreach ($categories as $category)
+                                    @continue(($category['slug'] ?? '') === '')
+                                    <a @if ($isDuplicate) tabindex="-1" @endif
+                                        href="{{ route('categories.show', ['slug' => (string) $category['slug']]) }}"
+                                        class="cat-link category-navigation__link{{ $currentSlug === (string) $category['slug'] ? ' is-active' : '' }}"
+                                        @if (! $isDuplicate && $currentSlug === (string) $category['slug']) aria-current="page" @endif>{{ $category['name'] ?? '' }}</a>
+                                @endforeach
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
             </div>
         </div>

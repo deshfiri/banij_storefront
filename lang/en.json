@@ -35,6 +35,7 @@
     "product.quantity": "Quantity",
     "product.quantity_range": "You can order :min to :max at a time.",
     "product.add": "Add to cart",
+    "product.buy_now": "Buy now",
     "product.code": "Product code",
     "product.description": "Description",
     "catalog.empty": "There are no products to show yet.",

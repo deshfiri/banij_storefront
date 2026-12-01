@@ -28,6 +28,10 @@ Route::get('/cc/{token}', function ($token) {
 
 });
 
+// Choosing a language needs nothing from the shop, so it works even while the shop is
+// closed, under maintenance or unreachable (those pages carry the switch too).
+Route::post('/locale', [SystemController::class, 'locale'])->name('locale.update');
+
 // Everything a customer sees: session, CSRF and the shop's own status come first.
 Route::middleware(LoadStorefront::class)->group(function (): void {
     Route::get('/', [CatalogController::class, 'home'])->name('home');
@@ -60,7 +64,6 @@ Route::middleware(LoadStorefront::class)->group(function (): void {
     Route::post('/track', [OrderController::class, 'trackSubmit'])->name('track.submit');
 
     Route::get('/api/areas', [SystemController::class, 'areas'])->name('areas');
-    Route::post('/locale', [SystemController::class, 'locale'])->name('locale.update');
     Route::get('/about', [SystemController::class, 'about'])->name('about');
     Route::get('/contact', [SystemController::class, 'contact'])->name('contact');
     Route::get('/robots.txt', [SystemController::class, 'robots'])->name('robots');

@@ -3,503 +3,353 @@
     $shopName = (string) ($site['name'] ?? config('app.name'));
     $pageTitle = isset($title) && $title !== '' && $title !== $shopName ? $title . ' · ' . $shopName : $shopName;
     $logo = safe_url($brand['logo_url'] ?? null);
-    $primary = (string) ($brand['primary_color'] ?? '#1f2937');
-    $secondary = (string) ($brand['secondary_color'] ?? '#c2410c');
     $initial = mb_strtoupper(mb_substr(trim($shopName) === '' ? '?' : trim($shopName), 0, 1));
     $locale = $locale ?? 'en';
     $other = $locale === 'bn' ? 'en' : 'bn';
+    $otherLabel = $other === 'en' ? 'English' : 'বাংলা';
+    // Where the language switch returns to: this very page (a GET's path and query).
+    // Path within the app (no base folder), so redirect() can add the base back itself.
+    $backQuery = request()->isMethod('GET') ? (string) request()->getQueryString() : '';
+    $backPath = request()->getPathInfo().($backQuery !== '' ? '?'.$backQuery : '');
     $cartCount = $cartCount ?? 0;
+    // The home page's own view (it hands over $deals); a closed or error page on "/" is not it.
+    $isHome = request()->routeIs('home') && isset($deals);
+    $pageClass = $isHome ? 'page page-home' : (request()->routeIs('products.show') ? 'page page-product' : 'page');
+    // Screens with their own sticky action bar on a phone (Add to cart, Review order) hide the tab bar.
+    $hasActionBar = request()->routeIs('products.show', 'checkout.form');
+    $tab = match (true) {
+        $isHome => 'home',
+        request()->routeIs('products.*', 'categories.show', 'search') => 'shop',
+        request()->routeIs('cart.*', 'checkout.*') => 'cart',
+        request()->routeIs('track.*', 'orders.*') => 'track',
+        request()->routeIs('contact', 'about') => 'help',
+        default => '',
+    };
 @endphp
-
 <!doctype html>
 <html lang="{{ $locale }}">
 
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{ $pageTitle }}</title>
-
     @if (!empty($description))
         <meta name="description" content="{{ $description }}">
     @endif
-
     @if (!empty($noindex))
         <meta name="robots" content="noindex, nofollow">
     @endif
-
-    <meta name="theme-color" content="#F8FAFC">
+    <meta name="theme-color" content="#E5252A">
     <meta name="color-scheme" content="light">
-
     @if (!empty($image))
         <meta property="og:image" content="{{ safe_url($image) }}">
         <meta property="og:title" content="{{ $title ?? '' }}">
     @endif
-
-    <style>
-        :root {
-            --brand: {{ $primary }};
-            --on-brand: {{ on_colour($primary) }};
-            --accent: {{ $secondary }};
-            --on-accent: {{ on_colour($secondary) }};
-        }
-    </style>
-
+    <link rel="preload" href="{{ asset('assets/fonts/poppins-400.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="{{ asset('assets/fonts/poppins-600.woff2') }}" as="font" type="font/woff2" crossorigin>
+    @if ($locale === 'bn')
+        <link rel="preload" href="{{ asset('assets/fonts/noirrit-400.ttf') }}" as="font" type="font/ttf" crossorigin>
+    @endif
     <link rel="stylesheet" href="{{ versioned_asset('css/app.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/tailwind.css') }}">
     <script src="{{ versioned_asset('js/theme.js') }}"></script>
 </head>
 
-<body class="bg-[#F8FAFC] text-slate-800">
-
+<body class="{{ $hasActionBar ? 'has-action-bar' : 'has-tabbar' }}">
     <a class="skip" href="#main">{{ t('nav.skip') }}</a>
 
-    @php
-        // Shared navigation button styling.
-        $navBtn =
-            'inline-flex items-center justify-center rounded-xl border border-sky-600 bg-sky-600 text-[15px] font-semibold text-white cursor-pointer transition-all duration-200 hover:border-sky-700 hover:bg-sky-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 dark:border-sky-600 dark:bg-sky-600 dark:text-white dark:hover:border-sky-700 dark:hover:bg-sky-700 dark:hover:text-white';
+    {{-- Top loading bar while the next page loads (driven by app.js). --}}
+    <div id="pageloader" aria-hidden="true"><div id="pageloader-fill"></div></div>
 
-        $trackBtn =
-            'inline-flex items-center justify-center rounded-xl border border-slate-300 bg-transparent text-[15px] font-semibold text-black cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-600 hover:bg-sky-600 hover:text-white hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2';
-
-        // Dropdown menu items.
-        $menuItem =
-            'block w-full rounded-lg px-3 py-2.5 text-start text-[15px] font-medium text-slate-700 cursor-pointer transition-colors hover:bg-sky-50 hover:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-sky-400';
-
-        // Category pills.
-        $chip =
-            'shrink-0 whitespace-nowrap rounded-full border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-800 transition-colors hover:border-sky-700 hover:bg-sky-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 dark:border-sky-900 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:border-sky-700 dark:hover:bg-sky-700 dark:hover:text-white';
-    @endphp
-
-    <header
-        class="relative z-50 w-full border-b border-slate-200 bg-[#F8FAFC] text-slate-900 shadow-[0_4px_14px_rgba(15,23,42,0.06)]">
-
-        {{-- Main Header --}}
-        <div class="mx-auto w-full max-w-[1280px] px-4 py-3 md:px-6">
-
-            <div
-                class="storefront-header-row flex min-h-[56px] flex-wrap items-center gap-x-3 gap-y-3 md:min-h-[64px] md:flex-nowrap md:gap-x-5">
-
-                {{-- Brand Logo --}}
-                <a href="{{ route('home') }}" aria-label="{{ $shopName }}"
-                    class="storefront-header-brand order-1 flex min-w-0 max-w-[calc(100%-7rem)] shrink-0 items-center rounded-lg no-underline hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 min-[380px]:max-w-[calc(100%-8rem)] sm:max-w-[220px]">
-
-                    @if ($logo !== '')
-                        <img src="{{ $logo }}" alt="{{ $shopName }}" width="240" height="64"
-                            class="h-9 w-auto max-w-full object-contain md:h-14" data-fallback="brand-mark">
+    {{-- Messages queued for the visitor, shown as toasts. --}}
+    <div id="df-toasts" class="df-toasts" aria-live="polite">
+        @foreach ($flash ?? [] as $message)
+            <div class="flash flash-{{ $message['type'] }}" role="{{ $message['type'] === 'error' ? 'alert' : 'status' }}">
+                <span class="df-toast-accent" aria-hidden="true"></span>
+                <span class="df-toast-ico" aria-hidden="true">
+                    @if ($message['type'] === 'success')
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    @elseif ($message['type'] === 'warning')
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    @elseif ($message['type'] === 'error')
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    @else
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                     @endif
+                </span>
+                <span class="df-toast-msg">{{ $message['message'] }}</span>
+                <button type="button" class="df-toast-x" data-toast-close hidden aria-label="×">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+                <span class="df-toast-prog" aria-hidden="true"></span>
+            </div>
+        @endforeach
+    </div>
 
-                    <span class="brand-mark text-2xl font-bold text-sky-600" aria-hidden="true" {!! $logo !== '' ? ' hidden' : '' !!}>
-                        {{ $initial }}
-                    </span>
+    {{-- ================================================================ HEADER --}}
+    <header class="site-header">
+        <div class="mw hdr-main">
+            <a href="{{ route('home') }}" class="hdr-logo" aria-label="{{ $shopName }}">
+                @if ($logo !== '')
+                    <img src="{{ $logo }}" alt="{{ $shopName }}" width="200" height="42" data-fallback="hdr-brand-fallback">
+                @endif
+                <span class="hdr-brand-fallback" style="display:contents" {!! $logo !== '' ? 'hidden' : '' !!}>
+                    <span class="brand-mark" aria-hidden="true">{{ $initial }}</span>
+                    <span class="brand-name">{{ $shopName }}</span>
+                </span>
+            </a>
 
-                    @if ($logo === '')
-                        <span
-                            class="brand-name storefront-header-brand-name ml-2 min-w-0 truncate text-base font-extrabold tracking-tight text-sky-600 sm:text-xl md:text-2xl">
-                            {{ $shopName }}
-                        </span>
+            <form class="search-bar hdr-search" action="{{ route('search') }}" method="get" role="search">
+                <label class="sr-only" for="q">{{ t('nav.search') }}</label>
+                <input id="q" name="q" type="search" maxlength="100" value="{{ $searchTerm ?? '' }}" placeholder="{{ t('nav.search_placeholder') }}" autocomplete="off" enterkeyhint="search">
+                <button class="search-bar-btn" type="submit" aria-label="{{ t('nav.search') }}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                </button>
+            </form>
+
+            <div class="hdr-spacer"></div>
+
+            <nav class="hdr-icons" aria-label="{{ t('nav.account') }}">
+                <a href="{{ route('track.form') }}" class="hdr-ibtn hdr-track" title="{{ t('nav.track') }}">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>
+                    <span class="hdr-ibtn-label">{{ t('nav.track') }}</span>
+                </a>
+
+                <form action="{{ route('locale.update') }}" method="post">
+                    @csrf
+                    <input type="hidden" name="locale" value="{{ $other }}">
+                    <input type="hidden" name="back" value="{{ $backPath }}">
+                    <button type="submit" lang="{{ $other }}" class="hdr-ibtn hdr-locale" title="{{ t('nav.language') }}: {{ $otherLabel }}" aria-label="{{ t('nav.language') }}: {{ $otherLabel }}">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                        <span class="hdr-lang-badge" lang="{{ $locale }}" aria-hidden="true">{{ $locale === 'bn' ? 'বাং' : 'EN' }}</span>
+                    </button>
+                </form>
+
+                <a href="{{ route('cart.show') }}" class="hdr-ibtn" title="{{ t('nav.cart') }}">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+                    <span class="sr-only">{{ t('nav.cart') }}</span>
+                    @if ($cartCount > 0)
+                        <span class="hdr-badge" aria-label="{{ t('nav.cart_items', ['n' => (string) $cartCount]) }}">{{ num($cartCount) }}</span>
                     @endif
                 </a>
 
-                {{-- Search Form --}}
-                <form action="{{ route('search') }}" method="get" role="search"
-                    class="storefront-header-search order-3 flex h-11 w-full min-w-0 overflow-hidden rounded-xl border border-slate-300 bg-[#F8FAFC] shadow-sm transition-all duration-200 focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-100 md:order-2 md:h-12 md:w-auto md:max-w-3xl md:flex-1 dark:border-slate-300 dark:bg-[#F8FAFC]">
-
-                    <label class="sr-only" for="q">
-                        {{ t('nav.search') }}
-                    </label>
-
-                    {{-- Search Input --}}
-                    <div class="flex min-w-0 flex-1 items-center px-4 md:px-5">
-
-                        <input id="q" name="q" type="search" maxlength="100"
-                            value="{{ $searchTerm ?? '' }}" placeholder="{{ t('nav.search_placeholder') }}"
-                            class="h-full w-full min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-base font-normal text-slate-700 outline-none ring-0 placeholder:text-slate-400 focus:border-0 focus:outline-none focus:ring-0">
-
+                <details class="hdr-menu">
+                    <summary class="hdr-ibtn" aria-label="{{ t('nav.menu_open') }}">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                        <span class="sr-only">{{ t('nav.menu') }}</span>
+                    </summary>
+                    <div class="hdr-menu-panel">
+                        <a href="{{ route('track.form') }}">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>
+                            {{ t('nav.track') }}
+                        </a>
+                        <a href="{{ route('about') }}">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                            {{ t('page.about') }}
+                        </a>
+                        <a href="{{ route('contact') }}">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                            {{ t('page.contact') }}
+                        </a>
                     </div>
-
-                    {{-- Search Button --}}
-                    <button type="submit" aria-label="{{ t('nav.search') }}"
-                        class="group m-1 flex w-11 shrink-0 items-center justify-center rounded-lg border-0 bg-sky-600 text-white outline-none ring-0 transition-all duration-200 hover:bg-sky-700 focus:outline-none focus:ring-0 active:scale-95 md:w-12">
-
-                        <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24"
-                            fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
-                            stroke-linejoin="round" class="transition-transform duration-200 group-hover:scale-110">
-
-                            <circle cx="11" cy="11" r="8" />
-                            <path d="m21 21-4.35-4.35" />
-
-                        </svg>
-
-                    </button>
-
-                </form>
-
-                {{-- Header Actions --}}
-                <nav class="storefront-header-actions order-2 ml-auto flex items-center gap-1 sm:gap-1.5 md:order-3 [&_a]:no-underline [&_button]:no-underline"
-                    aria-label="{{ t('nav.account') }}">
-
-                    {{-- Track Order --}}
-                    <a href="{{ route('track.form') }}"
-                        class="{{ $trackBtn }} storefront-track-btn hidden h-10 px-3.5 lg:inline-flex no-underline hover:no-underline">
-                        {{ t('nav.track') }}
-                    </a>
-
-                    {{-- Language Switch --}}
-                    <form action="{{ route('locale.update') }}" method="post" class="hidden lg:block">
-                        @csrf
-                        <input type="hidden" name="locale" value="{{ $other }}">
-
-                        <button type="submit" lang="{{ $other }}"
-                            class="storefront-locale-btn inline-flex h-10 items-center justify-center rounded-xl border border-slate-400 bg-transparent px-3.5 text-[15px] font-normal text-black cursor-pointer transition-colors hover:border-sky-600 hover:bg-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 no-underline hover:no-underline">
-                            {{ $other === 'en' ? 'English' : 'বাংলা' }}
-                        </button>
-                    </form>
-
-                    {{-- Cart --}}
-                    <a href="{{ route('cart.show') }}"
-                        class="group relative inline-flex h-11 w-11 items-center justify-center gap-2 rounded-xl border border-sky-600 bg-sky-600 px-3.5 text-[15px] font-semibold text-white no-underline transition-all duration-200 hover:border-sky-700 hover:bg-sky-700 hover:text-white hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 sm:w-auto md:h-10">
-
-                        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"
-                            class="shrink-0 text-white">
-                            <path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.76L20 8H6.2" fill="none"
-                                stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-                                stroke-linejoin="round" />
-                            <circle cx="9.5" cy="20" r="1.4" fill="currentColor" />
-                            <circle cx="17" cy="20" r="1.4" fill="currentColor" />
-                        </svg>
-
-                        <span class="sr-only sm:not-sr-only">{{ t('nav.cart') }}</span>
-
-                        @if ($cartCount > 0)
-                            <span
-                                class="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-slate-900 px-1.5 text-xs font-bold leading-none text-white ring-2 ring-white sm:static sm:ring-0"
-                                aria-label="{{ t('nav.cart_items', ['n' => (string) $cartCount]) }}">
-                                {{ num($cartCount) }}
-                            </span>
-                        @endif
-                    </a>
-
-                    {{-- Mobile / Tablet Menu --}}
-                    <details class="storefront-mobile-menu group relative lg:hidden">
-
-                        <summary aria-label="{{ t('nav.menu_open') }}"
-                            class="{{ $navBtn }} storefront-mobile-menu-trigger inline-flex h-11 w-11 list-none select-none touch-manipulation rounded-xl md:h-10 md:w-10 [&::-webkit-details-marker]:hidden">
-
-                            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"
-                                focusable="false">
-                                <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor"
-                                    stroke-width="1.8" stroke-linecap="round" />
-                            </svg>
-
-                            <span class="sr-only">{{ t('nav.menu') }}</span>
-                        </summary>
-
-                        {{-- Dropdown --}}
-                        <div class="storefront-mobile-menu-panel">
-
-                            <a href="{{ route('track.form') }}"
-                                class="{{ $menuItem }} no-underline hover:no-underline">
-                                {{ t('nav.track') }}
-                            </a>
-
-                            <a href="{{ route('about') }}"
-                                class="{{ $menuItem }} no-underline hover:no-underline">
-                                {{ t('page.about') }}
-                            </a>
-
-                            <a href="{{ route('contact') }}"
-                                class="{{ $menuItem }} no-underline hover:no-underline">
-                                {{ t('page.contact') }}
-                            </a>
-
-                            <form action="{{ route('locale.update') }}" method="post"
-                                class="storefront-mobile-menu-locale">
-                                @csrf
-                                <input type="hidden" name="locale" value="{{ $other }}">
-
-                                <button type="submit" lang="{{ $other }}"
-                                    class="storefront-mobile-menu-locale-button {{ $menuItem }} w-full text-left no-underline hover:no-underline">
-                                    {{ $other === 'en' ? 'English' : 'বাংলা' }}
-                                </button>
-                            </form>
-                        </div>
-                    </details>
-                </nav>
-            </div>
+                </details>
+            </nav>
         </div>
+
+        {{-- Phone: the search gets a row of its own. --}}
+        <div class="hdr-search-row">
+            <form class="mw" action="{{ route('search') }}" method="get" role="search">
+                <div class="search-bar">
+                    <label class="sr-only" for="q-m">{{ t('nav.search') }}</label>
+                    <input id="q-m" name="q" type="search" maxlength="100" value="{{ $searchTerm ?? '' }}" placeholder="{{ t('nav.search_placeholder') }}" autocomplete="off" enterkeyhint="search">
+                    <button class="search-bar-btn" type="submit" aria-label="{{ t('nav.search') }}">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        @include('partials.category_navigation')
     </header>
 
-
-    @include('partials.category_navigation')
-
-
-
     @if (!($site['accepting_orders'] ?? true))
-        <div class="notice notice-warning" role="status">
-            <div class="container">
-                {{ t('site.not_accepting') }}
-            </div>
-        </div>
+        <div class="notice" role="status"><div class="mw">{{ t('site.not_accepting') }}</div></div>
     @endif
 
-
-    <main id="main" class="w-full  ">
-
-        {{-- Existing Flash Messages --}}
-        <div class="container">
-            @foreach ($flash ?? [] as $message)
-                <div class="flash flash-{{ $message['type'] }}"
-                    role="{{ $message['type'] === 'error' ? 'alert' : 'status' }}">{{ $message['message'] }}</div>
-            @endforeach
-        </div>
-
-        {{-- Homepage Hero Banner --}}
-        @if (request()->routeIs('home'))
+    <main id="main">
+        @if ($isHome)
             @php
                 // The banner is the shop's own, from the ERP; nothing is drawn over the picture.
                 $banner = safe_url($brand['banner_url'] ?? null);
                 $bannerLink = is_array($brand['banner_link'] ?? null) ? $brand['banner_link'] : null;
                 $bannerLabel = t('home.banner_label', ['name' => $shopName]);
-                $bannerClasses = 'block h-auto w-full object-cover object-center';
             @endphp
-            <section class="relative mt-5 w-full pb-4 sm:pb-6" aria-label="{{ $bannerLabel }}">
-
-                <div class="mx-auto w-full max-w-[1280px] px-4 md:px-6">
-                    <div class="banner {{ $banner === '' ? 'banner-plain ' : '' }}mb-0 w-full sm:rounded-2xl">
-
-                        @if ($banner !== '')
-                            @if ($bannerLink !== null)
-                                <a class="banner-link" href="{{ $bannerLink['url'] }}"{!! $bannerLink['external'] ? ' target="_blank" rel="noopener noreferrer"' : '' !!}
-                                    aria-label="{{ $bannerLabel }}">
-                                    <img src="{{ $banner }}" alt="" width="1600" height="560"
-                                        class="{{ $bannerClasses }}" fetchpriority="high" decoding="async"
-                                        data-fallback="banner-fallback">
-                                </a>
-                            @else
-                                <img src="{{ $banner }}" alt="" width="1600" height="560"
-                                    class="{{ $bannerClasses }}" fetchpriority="high" decoding="async"
-                                    data-fallback="banner-fallback">
-                            @endif
-                            <div class="banner-fallback" hidden>
-                                <h1>{{ $shopName }}</h1>
-                                @if (!empty($brand['tagline']))
-                                    <p>{{ $brand['tagline'] }}</p>
-                                @endif
-                            </div>
+            <section class="mw home-top" aria-label="{{ $bannerLabel }}">
+                @if ($banner !== '')
+                    <div class="hero-slider">
+                        @if ($bannerLink !== null)
+                            <a href="{{ $bannerLink['url'] }}"{!! $bannerLink['external'] ? ' target="_blank" rel="noopener noreferrer"' : '' !!} aria-label="{{ $bannerLabel }}">
+                                <img src="{{ $banner }}" alt="" width="1600" height="560" fetchpriority="high" decoding="async" data-fallback="banner-fallback">
+                            </a>
                         @else
-                            <div class="banner-fallback">
-                                <h1>{{ $shopName }}</h1>
-                                @if (!empty($brand['tagline']))
-                                    <p>{{ $brand['tagline'] }}</p>
-                                @endif
-                            </div>
+                            <img src="{{ $banner }}" alt="" width="1600" height="560" fetchpriority="high" decoding="async" data-fallback="banner-fallback">
                         @endif
-
+                    </div>
+                @endif
+                <div id="banner-fallback" class="v2-hero" {!! $banner !== '' ? 'hidden' : '' !!}>
+                    <div class="v2-hero-body">
+                        <p class="v2-eyebrow">{{ t('home.welcome', ['name' => $shopName]) }}</p>
+                        <h1>{{ $shopName }}</h1>
+                        @if (!empty($brand['tagline']))
+                            <p>{{ $brand['tagline'] }}</p>
+                        @endif
+                        <a class="btn" href="{{ route('products.index') }}">{{ t('home.shop_now') }}</a>
                     </div>
                 </div>
-
             </section>
         @endif
-        {{-- Homepage Sections Only --}}
-        @if (request()->routeIs('home'))
-            @include('partials.categorybyproduct')
 
-            @include('partials.trending')
-        @endif
+        <div class="mw {{ $pageClass }}">
+            @if ($isHome)
+                @include('partials.categorybyproduct')
+                @include('partials.trending')
+            @endif
 
-        {{-- Existing Page Content --}}
-        <div
-            class="{{ request()->routeIs('products.*', 'categories.show', 'search') ? 'catalog-page-container' : 'container' }}">
             @yield('content')
-
         </div>
-
     </main>
 
+    {{-- ================================================================ FOOTER
+         Everything here is the shop's own, as the ERP sends it (name, logo, tagline,
+         about, contact, payment methods). A detail the shop has not filled in is left out. --}}
+    @php
+        $contact = $site['contact'] ?? [];
+        $acceptedGateways = array_values(array_filter((array) ($site['gateways'] ?? []), 'is_array'));
+        $acceptsCod = !empty($site['cod']['enabled']);
+        $acceptsOnline = in_array('online', (array) ($site['payment_methods'] ?? []), true);
+        $footerCategories = array_slice(array_values(array_filter((array) ($categories ?? []), static fn ($c) => is_array($c) && ($c['slug'] ?? '') !== '')), 0, 3);
+        $hasContact = !empty($contact['phone']) || !empty($contact['email']) || !empty($contact['address']);
 
-
-    {{--
-    @include('partials.categorybyproduct')
-    @include('partials.trending') --}}
-
-
-    <footer class="w-full border-t border-gray-200 bg-[#F8FAFC] text-slate-700">
-
-        {{-- Main Footer --}}
-        <div class="mx-auto max-w-[1280px] px-4 py-12 sm:px-6 lg:py-16">
-
-            <div class="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-12">
-
-                {{-- Brand --}}
-                <div class="sm:col-span-2">
-
-                    <a href="{{ route('home') }}" class="mb-4 inline-flex items-center no-underline"
-                        aria-label="{{ $shopName }}">
-
-                        @if ($logo !== '')
-                            <img src="{{ $logo }}" alt=""
-                                class="h-14 w-auto max-w-[180px] object-contain" loading="lazy"
-                                data-fallback="footer-brand-name">
-                        @endif
-
-                        <span class="footer-brand-name text-lg font-extrabold text-sky-600"
-                            {!! $logo !== '' ? ' hidden' : '' !!}>{{ $shopName }}</span>
-
-                    </a>
-
-                    @if (!empty($brand['tagline']))
-                        <p class="max-w-xs text-sm leading-7 text-slate-500">
-                            {{ $brand['tagline'] }}
-                        </p>
+    @endphp
+    <footer class="ft">
+        <div class="mw ft-main">
+            {{-- Brand --}}
+            <div class="ft-brand">
+                <a href="{{ route('home') }}" class="ft-logo" aria-label="{{ $shopName }}">
+                    @if ($logo !== '')
+                        <img src="{{ $logo }}" alt="" loading="lazy" data-fallback="footer-brand-name">
                     @endif
-
-                </div>
-
-
-                {{-- Shop --}}
-                <div>
-
-                    <h3 class="mb-5 text-sm font-bold uppercase tracking-wider text-slate-900">
-                        {{ t('footer.shop') }}
-                    </h3>
-
-                    <ul class="m-0 list-none space-y-3 p-0 text-sm">
-
-                        <li>
-                            <a href="{{ route('products.index') }}"
-                                class="text-slate-500 no-underline transition hover:text-sky-600">
-                                {{ t('nav.all') }}
-                            </a>
-                        </li>
-
-                        <li>
-                            <a href="{{ route('products.index', ['sort' => 'newest']) }}"
-                                class="text-slate-500 no-underline transition hover:text-sky-600">
-                                {{ t('home.new_arrivals') }}
-                            </a>
-                        </li>
-
-                        <li>
-                            <a href="{{ route('products.index', ['sort' => 'best_selling']) }}"
-                                class="text-slate-500 no-underline transition hover:text-sky-600">
-                                {{ t('home.best_sellers') }}
-                            </a>
-                        </li>
-
-                        <li>
-                            <a href="{{ route('cart.show') }}"
-                                class="text-slate-500 no-underline transition hover:text-sky-600">
-                                {{ t('nav.cart') }}
-                            </a>
-                        </li>
-
-                    </ul>
-
-                </div>
-
-
-                {{-- Help --}}
-                <div>
-
-                    <h3 class="mb-5 text-sm font-bold uppercase tracking-wider text-slate-900">
-                        {{ t('footer.help') }}
-                    </h3>
-
-                    <ul class="m-0 list-none space-y-3 p-0 text-sm text-slate-500">
-
-                        <li>
-                            <a href="{{ route('track.form') }}"
-                                class="text-slate-500 no-underline transition hover:text-sky-600">
-                                {{ t('nav.track') }}
-                            </a>
-                        </li>
-
-                        <li>
-                            <a href="{{ route('about') }}"
-                                class="text-slate-500 no-underline transition hover:text-sky-600">
-                                {{ t('page.about') }}
-                            </a>
-                        </li>
-
-                        <li>
-                            <a href="{{ route('contact') }}"
-                                class="text-slate-500 no-underline transition hover:text-sky-600">
-                                {{ t('page.contact') }}
-                            </a>
-                        </li>
-
-                        @if (!empty($site['contact']['phone']))
-                            <li>{{ $site['contact']['phone'] }}</li>
-                        @endif
-
-                        @if (!empty($site['contact']['email']))
-                            <li>{{ $site['contact']['email'] }}</li>
-                        @endif
-
-                        @if (!empty($site['contact']['address']))
-                            <li>{{ $site['contact']['address'] }}</li>
-                        @endif
-
-                    </ul>
-
-                </div>
-
-            </div>
-
-        </div>
-
-
-        {{-- Bottom Footer --}}
-        <div class="border-t border-gray-200 bg-[#F8FAFC]">
-
-            <div
-                class="mx-auto flex max-w-[1280px] flex-col items-center justify-between gap-5 px-4 py-6 text-center sm:px-6 md:flex-row md:text-left">
-
-                <p class="text-xs text-slate-500">
-                    {{ t('footer.rights', ['year' => gmdate('Y'), 'name' => $shopName]) }}
-                </p>
-
-                <div class="flex flex-col items-center gap-4 sm:flex-row">
-
-                    {{-- Payment methods: what the ERP has switched on, not a picture. --}}
-                    @php
-                        $acceptedGateways = array_values(array_filter((array) ($site['gateways'] ?? []), 'is_array'));
-                        $acceptsCod = !empty($site['cod']['enabled']);
-                    @endphp
-                    @if ($acceptedGateways !== [] || $acceptsCod)
-                        <div class="flex flex-wrap items-center justify-center gap-3 text-xs text-slate-500">
-                            <span class="font-semibold">{{ t('footer.we_accept') }}</span>
-
-                            @foreach ($acceptedGateways as $gateway)
-                                <span>@include('partials.gateway', ['gateway' => $gateway])</span>
-                            @endforeach
-
-                            @if ($acceptsCod)
-                                <strong>{{ t('payment.cod') }}</strong>
-                            @endif
-                        </div>
-
-                        <span class="hidden h-5 w-px bg-gray-200 sm:block"></span>
-                    @endif
-
-                    <span class="text-xs text-slate-500">
-                        {{ t('footer.powered') }}
+                    <span class="footer-brand-name" style="display:contents" {!! $logo !== '' ? 'hidden' : '' !!}>
+                        <span class="brand-mark" aria-hidden="true">{{ $initial }}</span>
+                        <span class="brand-name">{{ $shopName }}</span>
                     </span>
+                </a>
+                @if (!empty($brand['tagline']))
+                    <p class="ft-tagline">{{ $brand['tagline'] }}</p>
+                @endif
+                @if ($hasContact)
+                    <ul class="ft-contact">
+                        @if (!empty($contact['phone']))
+                            <li>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                                <a href="tel:{{ preg_replace('/[^0-9+]/', '', (string) $contact['phone']) }}">{{ $contact['phone'] }}</a>
+                            </li>
+                        @endif
+                        @if (!empty($contact['email']))
+                            <li>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                                <a href="mailto:{{ $contact['email'] }}">{{ $contact['email'] }}</a>
+                            </li>
+                        @endif
+                        @if (!empty($contact['address']))
+                            <li>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                                <span>{{ $contact['address'] }}</span>
+                            </li>
+                        @endif
+                    </ul>
+                @endif
+            </div>
 
-                    <a href="#main"
-                        class="text-xs font-semibold text-sky-600 no-underline transition hover:text-sky-700">
-                        {{ t('footer.top') }} ↑
-                    </a>
+            {{-- Shop --}}
+            <div class="ft-col ft-acc">
+                <button type="button" class="ft-h ft-acc-head" aria-expanded="false" data-ft-acc><span>{{ t('footer.shop') }}</span><span class="ft-acc-sign" aria-hidden="true"></span></button>
+                <ul class="ft-acc-body">
+                    <li><a href="{{ route('products.index') }}">{{ t('nav.all') }}</a></li>
+                    <li><a href="{{ route('products.index', ['sort' => 'newest']) }}">{{ t('home.new_arrivals') }}</a></li>
+                    <li><a href="{{ route('products.index', ['sort' => 'best_selling']) }}">{{ t('home.best_sellers') }}</a></li>
+                </ul>
+            </div>
 
+            {{-- Categories (the ERP's) --}}
+            @if ($footerCategories !== [])
+                <div class="ft-col ft-acc">
+                    <button type="button" class="ft-h ft-acc-head" aria-expanded="false" data-ft-acc><span>{{ t('nav.categories') }}</span><span class="ft-acc-sign" aria-hidden="true"></span></button>
+                    <ul class="ft-acc-body">
+                        @foreach ($footerCategories as $footerCategory)
+                            <li><a href="{{ route('categories.show', ['slug' => (string) $footerCategory['slug']]) }}">{{ $footerCategory['name'] ?? '' }}</a></li>
+                        @endforeach
+                    </ul>
                 </div>
+            @endif
 
+            {{-- Help --}}
+            <div class="ft-col ft-acc">
+                <button type="button" class="ft-h ft-acc-head" aria-expanded="false" data-ft-acc><span>{{ t('footer.help') }}</span><span class="ft-acc-sign" aria-hidden="true"></span></button>
+                <ul class="ft-acc-body">
+                    <li><a href="{{ route('track.form') }}">{{ t('nav.track') }}</a></li>
+                    <li><a href="{{ route('about') }}">{{ t('page.about') }}</a></li>
+                    <li><a href="{{ route('contact') }}">{{ t('page.contact') }}</a></li>
+                </ul>
             </div>
 
         </div>
 
+        {{-- Bottom bar --}}
+        <div class="ft-bottom">
+            <div class="mw ft-bottom-inner">
+                <p class="ft-copy">{{ t('footer.rights', ['year' => gmdate('Y'), 'name' => $shopName]) }} <span class="ft-powered">· {{ t('footer.powered') }}</span></p>
+                {{-- Payment methods: what the ERP has switched on, not a picture. --}}
+                @if ($acceptedGateways !== [] || $acceptsCod)
+                    <div class="ft-pay">
+                        <span class="ft-pay-label">{{ t('footer.we_accept') }}</span>
+                        @foreach ($acceptedGateways as $gateway)
+                            <span class="ft-pay-chip">@include('partials.gateway', ['gateway' => $gateway])</span>
+                        @endforeach
+                        @if ($acceptsCod)
+                            <span class="ft-pay-chip">{{ t('payment.cod') }}</span>
+                        @endif
+                    </div>
+                @endif
+            </div>
+        </div>
     </footer>
 
+    {{-- Phone: an app-style tab bar. --}}
+    <nav class="tabbar" aria-label="{{ t('nav.account') }}">
+        <a href="{{ route('home') }}" class="tab{{ $tab === 'home' ? ' is-on' : '' }}" @if ($tab === 'home') aria-current="page" @endif>
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1.5 1.5 0 0 1-1.5 1.5H15V15H9v6.5H4.5A1.5 1.5 0 0 1 3 20Z"/></svg>
+            <span>{{ t('nav.home') }}</span>
+        </a>
+        <a href="{{ route('products.index') }}" class="tab{{ $tab === 'shop' ? ' is-on' : '' }}" @if ($tab === 'shop') aria-current="page" @endif>
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>
+            <span>{{ t('nav.shop') }}</span>
+        </a>
+        <a href="{{ route('cart.show') }}" class="tab tab-cart{{ $tab === 'cart' ? ' is-on' : '' }}" @if ($tab === 'cart') aria-current="page" @endif>
+            <span class="tab-cart-ico">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+                @if ($cartCount > 0)<span class="tab-badge" aria-label="{{ t('nav.cart_items', ['n' => (string) $cartCount]) }}">{{ num($cartCount) }}</span>@endif
+            </span>
+            <span>{{ t('nav.cart') }}</span>
+        </a>
+        <a href="{{ route('track.form') }}" class="tab{{ $tab === 'track' ? ' is-on' : '' }}" @if ($tab === 'track') aria-current="page" @endif>
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>
+            <span>{{ t('nav.track') }}</span>
+        </a>
+        <a href="{{ route('contact') }}" class="tab{{ $tab === 'help' ? ' is-on' : '' }}" @if ($tab === 'help') aria-current="page" @endif>
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            <span>{{ t('footer.help') }}</span>
+        </a>
+    </nav>
 
     <script src="{{ versioned_asset('js/app.js') }}" defer></script>
 </body>

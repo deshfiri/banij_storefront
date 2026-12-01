@@ -3,9 +3,7 @@
 @use('App\Support\Money')
 
 @php
-
     // The current query, minus paging, so "load more" and sort keep every filter.
-
     $keep = static function (array $replace = []) use ($filters): array {
         $query = array_filter(
             [
@@ -57,177 +55,208 @@
         'name' => 'catalog.sort.name',
         'best_selling' => 'catalog.sort.best_selling',
     ];
+    $currentSort = (string) ($filters['sort'] ?? '');
 
     $range = is_array($facets['price_range'] ?? null) ? $facets['price_range'] : null;
 
+    // Filters in force, each with a link that drops just that one.
+    $brandNames = [];
+    foreach ((array) ($facets['brands'] ?? []) as $facetBrand) {
+        if (is_array($facetBrand) && isset($facetBrand['slug'])) {
+            $brandNames[(string) $facetBrand['slug']] = (string) ($facetBrand['name'] ?? $facetBrand['slug']);
+        }
+    }
+    $active = [];
+    if (($filters['brand'] ?? '') !== '') {
+        $active[] = [$brandNames[$filters['brand']] ?? $filters['brand'], $baseUrl($keepWithoutCategory(['brand' => null]))];
+    }
+    if (($filters['price_min'] ?? '') !== '' || ($filters['price_max'] ?? '') !== '') {
+        $active[] = [trim(($filters['price_min'] ?? '') . ' – ' . ($filters['price_max'] ?? ''), ' –'), $baseUrl($keepWithoutCategory(['price_min' => null, 'price_max' => null]))];
+    }
+    if (($filters['in_stock'] ?? '') === 'true') {
+        $active[] = [t('catalog.in_stock_only'), $baseUrl($keepWithoutCategory(['in_stock' => null]))];
+    }
+    foreach ((array) ($filters['attributes'] ?? []) as $attrSlug => $attrValue) {
+        if ($attrValue === '' || $attrValue === null) {
+            continue;
+        }
+        $rest = (array) $filters['attributes'];
+        unset($rest[$attrSlug]);
+        $active[] = [(string) $attrValue, $baseUrl($keepWithoutCategory(['attributes' => $rest === [] ? null : $rest]))];
+    }
+
+    $x = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 @endphp
 
 @section('content')
+    @if ($isCategoryPage)
+        <nav aria-label="{{ t('product.breadcrumb') }}" class="crumbs">
+            <a href="{{ route('home') }}">{{ t('nav.home') }}</a>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+            <a href="{{ route('products.index') }}">{{ t('nav.shop') }}</a>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+            <span aria-current="page">{{ $title }}</span>
+        </nav>
+    @endif
 
-    @if ($categorySlug !== null)
-        {{-- Breadcrumb --}}
-        <nav aria-label="Breadcrumb" class="mb-6 flex items-center gap-2 text-sm text-gray-500">
+    <header class="pg-head">
+        @if ($isCategoryPage)
+            <p class="pg-eyebrow">{{ t('catalog.category_label') }}</p>
+        @endif
+        <h1 class="pg-title">{{ $title }}</h1>
+        @if ($isCategoryPage)
+            <p class="pg-sub">{{ t('catalog.product_count', ['n' => num((string) count($products))]) }}</p>
+        @endif
+    </header>
 
-            <a href="{{ route('home') }}" class="hover:text-amber-600">
-                {{ t('nav.home') }}
-            </a>
-
-            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18 6-6-6-6" />
-            </svg>
-
-            <a href="{{ route('products.index') }}" class="hover:text-amber-600">
-                {{ t('nav.shop') }}
-            </a>
-
-            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18 6-6-6-6" />
-            </svg>
-
-            <span class="font-medium text-gray-900">
-                {{ $title }}
-            </span>
+    {{-- Sort chips on the left, the filter sheet's button on the right. --}}
+    <div class="sh-toolbar">
+        <nav class="sh-sorts" aria-label="{{ t('catalog.sort') }}">
+            @foreach ($sorts as $value => $label)
+                <a href="{{ $baseUrl($keepWithoutCategory(['sort' => $value === '' ? null : $value])) }}"
+                    class="sh-sort{{ $currentSort === (string) $value ? ' is-on' : '' }}"
+                    @if ($currentSort === (string) $value) aria-current="true" @endif>{{ t($label) }}</a>
+            @endforeach
         </nav>
 
-        {{-- Category Heading --}}
-        <div class="mb-8">
+        <details class="sh-filters" data-sheet>
+            <summary class="sh-filter-btn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+                <span>{{ t('catalog.filters') }}</span>
+                @if ($active !== [])<span class="sh-filter-badge">{{ num((string) count($active)) }}</span>@endif
+            </summary>
 
-            <p class="mb-2 text-sm font-semibold uppercase tracking-wider text-gray-500">
-                {{ t('catalog.category_label') }}
-            </p>
+            <div class="sh-sheet" role="dialog" aria-label="{{ t('catalog.filters') }}">
+                <div class="sh-sheet-overlay" data-sheet-close></div>
+                <div class="sh-sheet-panel">
+                    <span class="sh-sheet-handle" aria-hidden="true"></span>
+                    <div class="sh-sheet-head">
+                        <h2 class="sh-sheet-title">{{ t('catalog.filters') }}</h2>
+                        <button type="button" class="sh-sheet-close" data-sheet-close hidden aria-label="×">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                        </button>
+                    </div>
 
-            <h1 class="text-3xl font-bold text-gray-900 md:text-4xl">
-                {{ $title }}
-            </h1>
+                    <form method="get" action="{{ $baseUrl() }}">
+                        @if (($filters['q'] ?? '') !== '')
+                            <input type="hidden" name="q" value="{{ $filters['q'] }}">
+                        @endif
+                        @if ($categorySlug === null && ($filters['category'] ?? '') !== '')
+                            <input type="hidden" name="category" value="{{ $filters['category'] }}">
+                        @endif
 
-            <p class="mt-3 text-sm text-gray-500">
-                {{ t('catalog.product_count', ['n' => num((string) count($products))]) }}
-            </p>
+                        <div class="sh-sheet-body">
+                            <section class="sh-sect">
+                                <p class="sh-sect-h">{{ t('catalog.sort') }}</p>
+                                @foreach ($sorts as $value => $label)
+                                    <label class="sh-opt">
+                                        <input type="radio" name="sort" value="{{ $value }}" {{ $currentSort === (string) $value ? 'checked' : '' }}>
+                                        <span>{{ t($label) }}</span>
+                                    </label>
+                                @endforeach
+                            </section>
 
-        </div>
-    @else
-        <div class="page-head">
-            <h1>{{ $title }}</h1>
+                            <fieldset class="sh-sect" style="border-left:0;border-right:0;border-bottom:0">
+                                <legend class="sh-sect-h" style="float:left;width:100%">{{ t('catalog.price') }}</legend>
+                                <div class="sh-two" style="clear:both">
+                                    <input name="price_min" inputmode="decimal" aria-label="{{ t('catalog.price_min') }}"
+                                        placeholder="{{ $range !== null ? Money::group((string) ($range['minimum']['amount'] ?? '')) : t('catalog.price_min') }}"
+                                        value="{{ $filters['price_min'] ?? '' }}">
+                                    <input name="price_max" inputmode="decimal" aria-label="{{ t('catalog.price_max') }}"
+                                        placeholder="{{ $range !== null ? Money::group((string) ($range['maximum']['amount'] ?? '')) : t('catalog.price_max') }}"
+                                        value="{{ $filters['price_max'] ?? '' }}">
+                                </div>
+                            </fieldset>
+
+                            @if (!empty($facets['brands']))
+                                <section class="sh-sect">
+                                    <p class="sh-sect-h">{{ t('catalog.brand') }}</p>
+                                    <label class="sh-opt">
+                                        <input type="radio" name="brand" value="" {{ ($filters['brand'] ?? '') === '' ? 'checked' : '' }}>
+                                        <span>{{ t('catalog.any') }}</span>
+                                    </label>
+                                    @foreach ($facets['brands'] as $brand)
+                                        <label class="sh-opt">
+                                            <input type="radio" name="brand" value="{{ $brand['slug'] ?? '' }}" {{ ($filters['brand'] ?? '') === ($brand['slug'] ?? null) ? 'checked' : '' }}>
+                                            <span>{{ $brand['name'] ?? '' }}@if (isset($brand['count']))<small>({{ num((string) $brand['count']) }})</small>@endif</span>
+                                        </label>
+                                    @endforeach
+                                </section>
+                            @endif
+
+                            @foreach ((array) ($facets['attributes'] ?? []) as $attribute)
+                                @php $slug = (string) ($attribute['slug'] ?? ''); @endphp
+                                @continue($slug === '')
+                                <section class="sh-sect">
+                                    <p class="sh-sect-h">{{ $attribute['name'] ?? $slug }}</p>
+                                    <label class="sh-opt">
+                                        <input type="radio" name="attributes[{{ $slug }}]" value="" {{ ($filters['attributes'][$slug] ?? '') === '' ? 'checked' : '' }}>
+                                        <span>{{ t('catalog.any') }}</span>
+                                    </label>
+                                    @foreach ((array) ($attribute['values'] ?? []) as $value)
+                                        @php $label = (string) (is_array($value) ? ($value['value'] ?? $value['name'] ?? '') : $value); @endphp
+                                        <label class="sh-opt">
+                                            <input type="radio" name="attributes[{{ $slug }}]" value="{{ $label }}" {{ ($filters['attributes'][$slug] ?? '') === $label ? 'checked' : '' }}>
+                                            <span>{{ $label }}</span>
+                                        </label>
+                                    @endforeach
+                                </section>
+                            @endforeach
+
+                            <section class="sh-sect">
+                                <label class="sh-opt is-check">
+                                    <input type="checkbox" name="in_stock" value="1" {{ ($filters['in_stock'] ?? '') === 'true' ? 'checked' : '' }}>
+                                    <span>{{ t('catalog.in_stock_only') }}</span>
+                                </label>
+                            </section>
+                        </div>
+
+                        <div class="sh-sheet-foot">
+                            <a class="sh-sheet-reset" href="{{ $resetUrl }}">{{ t('catalog.reset') }}</a>
+                            <button class="sh-sheet-apply" type="submit">{{ t('catalog.apply') }}</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </details>
+    </div>
+
+    @if ($active !== [])
+        <div class="sh-active-chips">
+            @foreach ($active as [$chipLabel, $chipUrl])
+                <a href="{{ $chipUrl }}" class="sh-chip"><span>{{ $chipLabel }}</span>{!! $x !!}</a>
+            @endforeach
+            <a href="{{ $resetUrl }}" class="sh-chip sh-chip-clear">{{ t('catalog.reset') }}</a>
         </div>
     @endif
 
-    <div class="layout-catalog">
-        <aside class="filters" aria-label="{{ t('catalog.filters') }}">
-            <details open>
-                <summary>{{ t('catalog.filters') }}</summary>
-                <form method="get" action="{{ $baseUrl() }}">
-                    @if (($filters['q'] ?? '') !== '')
-                        <input type="hidden" name="q" value="{{ $filters['q'] }}">
-                    @endif
-                    @if ($categorySlug === null && ($filters['category'] ?? '') !== '')
-                        <input type="hidden" name="category" value="{{ $filters['category'] }}">
-                    @endif
+    <section aria-live="polite">
+        @if ($error !== null)
+            <div class="flash flash-error" role="alert">{{ t($error) }}</div>
+        @elseif ($products === [])
+            <div class="sh-empty">
+                <span class="sh-empty-ico" aria-hidden="true">
+                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                </span>
+                <h2>{{ t('catalog.no_results') }}</h2>
+                <p>{{ t('catalog.category_empty') }}</p>
+                <a href="{{ route('products.index') }}" class="btn">{{ t('catalog.browse_all') }}</a>
+            </div>
+        @else
+            <div class="sh-products">
+                @foreach ($products as $product)
+                    @include('partials.product_card', ['product' => $product])
+                @endforeach
+            </div>
 
-                    <label for="sort">{{ t('catalog.sort') }}</label>
-                    <select id="sort" name="sort">
-                        @foreach ($sorts as $value => $label)
-                            <option value="{{ $value }}"
-                                {{ ($filters['sort'] ?? '') === (string) $value ? 'selected' : '' }}>{{ t($label) }}
-                            </option>
-                        @endforeach
-                    </select>
-
-                    <fieldset>
-                        <legend>{{ t('catalog.price') }}</legend>
-                        <div class="two">
-                            <input name="price_min" inputmode="decimal" aria-label="{{ t('catalog.price_min') }}"
-                                placeholder="{{ $range !== null ? Money::group((string) ($range['minimum']['amount'] ?? '')) : t('catalog.price_min') }}"
-                                value="{{ $filters['price_min'] ?? '' }}">
-                            <input name="price_max" inputmode="decimal" aria-label="{{ t('catalog.price_max') }}"
-                                placeholder="{{ $range !== null ? Money::group((string) ($range['maximum']['amount'] ?? '')) : t('catalog.price_max') }}"
-                                value="{{ $filters['price_max'] ?? '' }}">
-                        </div>
-                    </fieldset>
-
-                    @if (!empty($facets['brands']))
-                        <label for="brand">{{ t('catalog.brand') }}</label>
-                        <select id="brand" name="brand">
-                            <option value="">{{ t('catalog.any') }}</option>
-                            @foreach ($facets['brands'] as $brand)
-                                <option value="{{ $brand['slug'] ?? '' }}"
-                                    {{ ($filters['brand'] ?? '') === ($brand['slug'] ?? null) ? 'selected' : '' }}>
-                                    {{ $brand['name'] ?? '' }}{{ isset($brand['count']) ? ' (' . num((string) $brand['count']) . ')' : '' }}
-                                </option>
-                            @endforeach
-                        </select>
-                    @endif
-
-                    @foreach ((array) ($facets['attributes'] ?? []) as $attribute)
-                        @php $slug = (string) ($attribute['slug'] ?? ''); @endphp
-                        @continue($slug === '')
-                        <label for="attr-{{ $slug }}">{{ $attribute['name'] ?? $slug }}</label>
-                        <select id="attr-{{ $slug }}" name="attributes[{{ $slug }}]">
-                            <option value="">{{ t('catalog.any') }}</option>
-                            @foreach ((array) ($attribute['values'] ?? []) as $value)
-                                @php $label = (string) (is_array($value) ? ($value['value'] ?? $value['name'] ?? '') : $value); @endphp
-                                <option value="{{ $label }}"
-                                    {{ ($filters['attributes'][$slug] ?? '') === $label ? 'selected' : '' }}>
-                                    {{ $label }}</option>
-                            @endforeach
-                        </select>
-                    @endforeach
-
-                    <label class="check"><input type="checkbox" name="in_stock" value="1"
-                            {{ ($filters['in_stock'] ?? '') === 'true' ? 'checked' : '' }}>
-                        {{ t('catalog.in_stock_only') }}</label>
-
-                    <div class="actions">
-                        <button class="btn !text-white" type="submit">{{ t('catalog.apply') }}</button>
-                        <a class="btn btn-quiet !text-white" href="{{ $resetUrl }}">{{ t('catalog.reset') }}</a>
-                    </div>
-                </form>
-            </details>
-        </aside>
-
-        <section aria-live="polite">
-            @if ($error !== null)
-                {{-- Error Message --}}
-                <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-600" role="alert">
-                    {{ t($error) }}
-                </div>
-            @elseif ($products === [])
-                {{-- Empty Category / No Products --}}
-                <div class="py-16 text-center">
-
-                    <h2 class="text-xl font-semibold text-gray-800">
-                        {{ t('catalog.no_results') }}
-                    </h2>
-
-                    <p class="mt-2 text-sm text-gray-500">
-                        {{ t('catalog.category_empty') }}
-                    </p>
-
-                    <a href="{{ route('products.index') }}"
-                        class="mt-6 inline-flex items-center justify-center rounded-md
-                   bg-sky-600 px-6 py-3 text-sm font-semibold text-white
-                   transition hover:bg-sky-700">
-                        {{ t('catalog.browse_all') }}
-                    </a>
-
-                </div>
-            @else
-                <div class="grid">
-                    @foreach ($products as $product)
-                        @include('partials.product_card', ['product' => $product])
-                    @endforeach
-                </div>
-
-                <nav class="pager" aria-label="{{ t('catalog.pagination') }}">
-                    @if ($hasCursor)
-                        <a class="btn btn-quiet"
-                            href="{{ $baseUrl($keepWithoutCategory()) }}">{{ t('catalog.first_page') }}</a>
-                    @endif
-                    @if ($hasMore && $nextCursor !== null)
-                        <a class="btn" rel="next"
-                            href="{{ $baseUrl($keepWithoutCategory(['cursor' => $nextCursor])) }}">{{ t('catalog.next') }}</a>
-                    @endif
-                </nav>
-            @endif
-        </section>
-    </div>
+            <nav class="sh-pager" aria-label="{{ t('catalog.pagination') }}">
+                @if ($hasCursor)
+                    <a class="btn btn-quiet" href="{{ $baseUrl($keepWithoutCategory()) }}">{{ t('catalog.first_page') }}</a>
+                @endif
+                @if ($hasMore && $nextCursor !== null)
+                    <a class="btn" rel="next" href="{{ $baseUrl($keepWithoutCategory(['cursor' => $nextCursor])) }}">{{ t('catalog.next') }}</a>
+                @endif
+            </nav>
+        @endif
+    </section>
 @endsection

@@ -12,7 +12,13 @@
 
     $canPlace = $stockProblems === [] && ! $codBlocked;
 @endphp
-<div class="page-head"><h1>{{ t('review.title') }}</h1></div>
+<div class="ck-page-head">
+    <h1 class="ck-h1">{{ t('review.title') }}</h1>
+    <a href="{{ route('checkout.form') }}" class="ck-link">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        {{ t('review.change') }}
+    </a>
+</div>
 @include('partials.steps', ['current' => 3])
 
 @if ($repriced)
@@ -22,7 +28,7 @@
     </div>
 @endif
 
-<div class="layout-cart">
+<div class="co-grid">
     <div>
         <section class="panel" aria-labelledby="items">
             <h2 id="items">{{ t('review.items') }}</h2>
@@ -38,7 +44,7 @@
                             <p class="muted small">{{ t('review.qty', ['n' => num((int) $item['quantity'])]) }}{{ $line !== null && $line['unit_price'] !== null ? ' × '.money($line['unit_price']) : '' }}</p>
                             @if (in_array((string) $item['sku'], $stockProblems, true))<p class="error small" role="alert">{{ t('cart.out_of_stock') }}</p>@endif
                         </div>
-                        <div class="line-total">@if ($line !== null && $line['line_total'] !== null)<strong>{{ money($line['line_total']) }}</strong>@endif</div>
+                        <div class="line-total">@if ($line !== null && $line['line_total'] !== null){{ money($line['line_total']) }}@endif</div>
                     </li>
                 @endforeach
             </ul>
@@ -95,11 +101,12 @@
             <p class="muted small">
                 {{ t($checkout['payment_method'] === 'cod' ? 'review.cod_note' : 'review.online_note') }}
             </p>
-            <button class="btn btn-accent btn-wide" type="submit" {{ $canPlace ? '' : 'disabled' }}>
+            <button class="ck-cta" type="submit" {{ $canPlace ? '' : 'disabled' }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
                 {{ t($repriced ? 'review.confirm_new_total' : 'review.place') }}
             </button>
         </form>
-        <a class="btn btn-quiet btn-wide" href="{{ route('cart.show') }}">{{ t('review.back_to_cart') }}</a>
+        <a class="ck-cta ck-cta-ghost" href="{{ route('cart.show') }}">{{ t('review.back_to_cart') }}</a>
     </aside>
 </div>
 @endsection
