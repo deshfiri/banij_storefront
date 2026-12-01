@@ -35,6 +35,7 @@
     "product.quantity": "পরিমাণ",
     "product.quantity_range": "একবারে :min থেকে :max পর্যন্ত অর্ডার করা যাবে।",
     "product.add": "কার্টে যোগ করুন",
+    "product.buy_now": "এখনই কিনুন",
     "product.code": "পণ্য কোড",
     "product.description": "বিবরণ",
     "catalog.empty": "এখনও দেখানোর মতো পণ্য নেই।",

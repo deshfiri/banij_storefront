@@ -71,6 +71,8 @@ class CartController extends Controller
         $sku = Basket::sku(request_string($request, 'sku'));
         $quantity = (int) request_string($request, 'quantity', '1');
         $back = route('products.show', ['slug' => $slug]);
+        // "Buy now": the same checks as adding to the cart, then straight on to checkout.
+        $buyNow = request_string($request, 'buy_now') === '1';
 
         // Read from the ERP, not from the form: a customer's browser says which
         // line they want, and the ERP says what that line is.
@@ -120,6 +122,11 @@ class CartController extends Controller
             $quantity = max(0, $max - $already);
 
             if ($quantity === 0) {
+                // Already in the cart as many times as it can be: buying now just goes on.
+                if ($buyNow) {
+                    return redirect()->route('checkout.form');
+                }
+
                 flash_message('error', t('cart.max_reached', ['max' => (string) $max]));
 
                 return redirect($back);
@@ -134,6 +141,11 @@ class CartController extends Controller
             $quantity = max(0, $available - $already);
 
             if ($quantity === 0) {
+                // Already in the cart as many times as it can be: buying now just goes on.
+                if ($buyNow) {
+                    return redirect()->route('checkout.form');
+                }
+
                 flash_message('error', t('cart.no_more', ['n' => (string) $available]));
 
                 return redirect($back);
@@ -157,6 +169,11 @@ class CartController extends Controller
         }
 
         self::remember($basket, $request);
+
+        if ($buyNow) {
+            return redirect()->route('checkout.form');
+        }
+
         flash_message('success', t('cart.added', ['name' => (string) $product['name']]));
 
         return redirect()->route('cart.show');

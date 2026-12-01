@@ -29,7 +29,13 @@
 </svg>
 
 <div class="co">
-    <div class="page-head"><h1>{{ t('checkout.title') }}</h1></div>
+    <div class="ck-page-head">
+        <h1 class="ck-h1">{{ t('checkout.title') }}</h1>
+        <a href="{{ route('cart.show') }}" class="ck-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+            {{ t('checkout.back') }}
+        </a>
+    </div>
     @include('partials.steps', ['current' => 2])
 
     <div class="co-grid">

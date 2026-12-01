@@ -74,6 +74,14 @@
             if (add) {
                 add.disabled = !inStock;
             }
+
+            // The phone bar's copy of the button and the price follow the same option.
+            document.querySelectorAll('[data-add]').forEach(function (button) {
+                button.disabled = !inStock;
+            });
+            document.querySelectorAll('[data-price-mirror]').forEach(function (mirror) {
+                mirror.textContent = option.getAttribute('data-price') || '';
+            });
         };
 
         picker.addEventListener('change', sync);
@@ -774,4 +782,201 @@
 
         lock(true);
     }
+
+    /* ------------------------------------------------------------------
+     * Look and feel only below: nothing here changes what a form sends.
+     * ------------------------------------------------------------------ */
+
+    // Top loading bar while the next page loads.
+    var loader = document.getElementById('pageloader');
+    var loaderFill = document.getElementById('pageloader-fill');
+
+    if (loader && loaderFill) {
+        var loaderTimer = null;
+
+        var climb = function () {
+            var width = 6;
+
+            loader.classList.add('on');
+            loaderFill.style.transition = 'none';
+            loaderFill.style.width = width + '%';
+            window.clearInterval(loaderTimer);
+            loaderTimer = window.setInterval(function () {
+                width += (95 - width) * 0.06;
+                loaderFill.style.transition = 'width .3s linear';
+                loaderFill.style.width = width.toFixed(1) + '%';
+            }, 200);
+        };
+
+        var stop = function () {
+            window.clearInterval(loaderTimer);
+            loader.classList.remove('on');
+            loaderFill.style.transition = 'none';
+            loaderFill.style.width = '0';
+        };
+
+        document.addEventListener('click', function (event) {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                return;
+            }
+
+            if (event.target.closest('button, input, select, textarea, label, summary')) {
+                return;
+            }
+
+            var link = event.target.closest('a');
+            var href = link ? link.getAttribute('href') || '' : '';
+
+            if (!link || !href || href.charAt(0) === '#' || /^(javascript|mailto|tel):/i.test(href) ||
+                link.target === '_blank' || link.hasAttribute('download') ||
+                (link.origin && link.origin !== window.location.origin) ||
+                link.getAttribute('aria-disabled') === 'true') {
+                return;
+            }
+
+            climb();
+        });
+
+        // Bubble phase: a submit some check above cancelled never starts the bar.
+        document.addEventListener('submit', function (event) {
+            if (!event.defaultPrevented) {
+                climb();
+            }
+        });
+
+        window.addEventListener('pageshow', stop);
+    }
+
+    // Messages: a close button, and good news steps aside by itself.
+    document.querySelectorAll('.df-toasts .flash').forEach(function (toast) {
+        var close = toast.querySelector('[data-toast-close]');
+        var timer = null;
+
+        var dismiss = function () {
+            toast.classList.add('is-leaving');
+            window.setTimeout(function () {
+                if (toast.parentNode) {
+                    toast.parentNode.removeChild(toast);
+                }
+            }, 260);
+        };
+
+        if (close) {
+            close.hidden = false;
+            close.addEventListener('click', dismiss);
+        }
+
+        if (toast.classList.contains('flash-success') || toast.classList.contains('flash-info')) {
+            toast.classList.add('is-timed');
+
+            var start = function () {
+                timer = window.setTimeout(dismiss, 4000);
+            };
+
+            toast.addEventListener('mouseenter', function () {
+                window.clearTimeout(timer);
+            });
+            toast.addEventListener('mouseleave', start);
+            start();
+        }
+    });
+
+    // Phone: the logo row slides away while scrolling down; search and categories stay.
+    var header = document.querySelector('.site-header');
+    var headerTop = header ? header.querySelector('.hdr-main') : null;
+
+    if (header && headerTop) {
+        var lastY = window.pageYOffset || 0;
+        var ticking = false;
+        var topHeight = 0;
+
+        var measure = function () {
+            topHeight = headerTop.offsetHeight;
+            header.style.setProperty('--hdr-top-h', topHeight + 'px');
+        };
+
+        var onScroll = function () {
+            var y = window.pageYOffset || 0;
+
+            ticking = false;
+
+            if (window.innerWidth > 768 || document.documentElement.classList.contains('sh-sheet-open')) {
+                header.classList.remove('hdr-hidden');
+                lastY = y;
+
+                return;
+            }
+
+            if (Math.abs(y - lastY) > 6) {
+                header.classList.toggle('hdr-hidden', y > lastY && y > topHeight);
+                lastY = y;
+            }
+        };
+
+        measure();
+        window.addEventListener('resize', measure, { passive: true });
+        window.addEventListener('load', measure);
+        window.addEventListener('scroll', function () {
+            if (!ticking) {
+                ticking = true;
+                window.requestAnimationFrame(onScroll);
+            }
+        }, { passive: true });
+    }
+
+    // Header menu: closes on a click elsewhere or Escape.
+    var menu = document.querySelector('.hdr-menu');
+
+    if (menu) {
+        document.addEventListener('click', function (event) {
+            if (menu.open && !menu.contains(event.target)) {
+                menu.open = false;
+            }
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && menu.open) {
+                menu.open = false;
+                menu.querySelector('summary').focus();
+            }
+        });
+    }
+
+    // Catalogue filter sheet (a <details>): lock the page behind it, close on the
+    // overlay, the × button or Escape.
+    document.querySelectorAll('details[data-sheet]').forEach(function (sheet) {
+        var root = document.documentElement;
+
+        var shut = function () {
+            sheet.open = false;
+        };
+
+        sheet.addEventListener('toggle', function () {
+            root.classList.toggle('sh-sheet-open', sheet.open);
+        });
+
+        sheet.querySelectorAll('[data-sheet-close]').forEach(function (closer) {
+            closer.hidden = false;
+            closer.addEventListener('click', function (event) {
+                event.preventDefault();
+                shut();
+            });
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && sheet.open) {
+                shut();
+                sheet.querySelector('summary').focus();
+            }
+        });
+    });
+
+    // Footer: on a phone each link list folds behind its heading.
+    document.querySelectorAll('[data-ft-acc]').forEach(function (heading) {
+        heading.addEventListener('click', function () {
+            var column = heading.closest('.ft-col');
+            var open = column.classList.toggle('open');
+
+            heading.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+    });
 })();

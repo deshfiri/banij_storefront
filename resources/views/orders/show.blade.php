@@ -23,10 +23,11 @@
     $awaitingCode = $status === 'customer_verification_pending';
     $routeParams = ['id' => (string) $local['public_id'], 't' => (string) $local['access_token']];
 @endphp
-<div class="page-head">
-    <h1>{{ t('order.title', ['ref' => (string) ($order['reference'] ?? '')]) }}</h1>
+<header class="pg-head">
+    <p class="pg-eyebrow">{{ t('order.placed', ['date' => gmdate('j M Y, H:i', (int) strtotime((string) ($order['placed_at'] ?? 'now'))).' UTC']) }}</p>
+    <h1 class="pg-title">{{ t('order.title', ['ref' => (string) ($order['reference'] ?? '')]) }}</h1>
     <p class="status status-{{ preg_replace('/[^a-z_]/', '', $status) ?? '' }}">{{ $statusLabel }}</p>
-</div>
+</header>
 
 @if ($stale)<p class="flash flash-warning" role="status">{{ t('order.stale') }}</p>@endif
 
@@ -42,7 +43,7 @@
             <p class="muted small">{{ t('order.held_until', ['time' => gmdate('j M Y, H:i', (int) strtotime((string) $reservation['expires_at'])).' UTC']) }}</p>
         @endif
         <div class="actions">
-            <form action="{{ route('orders.pay', $routeParams) }}" method="post">@csrf<button class="btn btn-accent" type="submit">{{ t('order.pay_now') }}</button></form>
+            <form action="{{ route('orders.pay', $routeParams) }}" method="post">@csrf<button class="btn" type="submit">{{ t('order.pay_now') }}</button></form>
             <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">@csrf<button class="btn btn-quiet" type="submit">{{ t('order.cancel') }}</button></form>
         </div>
     </section>
@@ -60,7 +61,7 @@
             @csrf
             <label for="code">{{ t('order.code') }}</label>
             <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="8" required>
-            <button class="btn btn-accent" type="submit">{{ t('order.confirm') }}</button>
+            <button class="btn" type="submit">{{ t('order.confirm') }}</button>
         </form>
 
         <div class="actions">
@@ -70,7 +71,7 @@
     </section>
 @endif
 
-<div class="layout-cart">
+<div class="co-grid">
     <div>
         @if ($items !== [])
             <section class="panel" aria-labelledby="items">
@@ -83,7 +84,7 @@
                                 @if (! empty($item['variant']))<p class="muted small">{{ $item['variant'] }}</p>@endif
                                 <p class="muted small">{{ t('review.qty', ['n' => num((int) ($item['quantity'] ?? 0))]) }}{{ is_array($item['unit_price'] ?? null) ? ' × '.money($item['unit_price']) : '' }}</p>
                             </div>
-                            <div class="line-total">@if (is_array($item['line_total'] ?? null))<strong>{{ money($item['line_total']) }}</strong>@endif</div>
+                            <div class="line-total">@if (is_array($item['line_total'] ?? null)){{ money($item['line_total']) }}@endif</div>
                         </li>
                     @endforeach
                 </ul>
@@ -124,7 +125,7 @@
             <section class="panel">
                 <h2>{{ t('return.title') }}</h2>
                 @if (! empty($returnable['window_closes_at']))<p class="muted small">{{ t('return.until', ['date' => gmdate('j M Y', (int) strtotime((string) $returnable['window_closes_at']))]) }}</p>@endif
-                <a class="btn" href="{{ route('orders.return', $routeParams) }}">{{ t('return.start') }}</a>
+                <a class="btn btn-quiet" href="{{ route('orders.return', $routeParams) }}">{{ t('return.start') }}</a>
             </section>
         @endif
     </div>
