@@ -936,17 +936,29 @@
         var couponBox = document.querySelector('[data-coupon]');
         var couponField = couponBox ? couponBox.querySelector('[name="coupon_code"]') : null;
         var couponButton = couponBox ? couponBox.querySelector('[data-coupon-apply]') : null;
+        var couponRow = couponBox ? couponBox.querySelector('[data-coupon-row]') : null;
+        var couponOn = couponBox ? couponBox.querySelector('[data-coupon-on]') : null;
         var couponStatus = couponBox ? couponBox.querySelector('[data-coupon-status]') : null;
-        var coupon = { applied: '', refused: '' };
+        var coupon = { applied: '', refused: '', told: '' };
+
+        // A message as DF Commerce says it: a toast.
+        var sayCoupon = function (type, attribute, message) {
+            window.sfToast(type, message || (attribute ? couponBox.getAttribute(attribute) : ''));
+        };
 
         var typedCoupon = function () {
             return couponField ? couponField.value.trim().toUpperCase() : '';
         };
 
-        var drawCoupon = function (message, isError) {
+        // `saves` is what a taken code takes off: the box gives way to the code.
+        var drawCoupon = function (message, isError, saves) {
+            var taken = !!saves;
             couponField.readOnly = coupon.applied !== '';
-            couponBox.classList.toggle('is-applied', coupon.applied !== '');
-            couponButton.textContent = couponBox.getAttribute(coupon.applied ? 'data-remove' : 'data-apply');
+            couponBox.classList.toggle('is-applied', taken);
+            couponRow.hidden = taken;
+            couponOn.hidden = !taken;
+            couponOn.querySelector('[data-coupon-tag]').textContent = taken ? coupon.applied : '';
+            couponOn.querySelector('[data-coupon-save]').textContent = taken ? '− ' + saves : '';
             couponStatus.textContent = message || '';
             couponStatus.hidden = !message;
             couponStatus.classList.toggle('is-error', !!isError);
@@ -959,11 +971,19 @@
 
             if (data.coupon) {
                 coupon.applied = couponField.value = data.coupon;
-                drawCoupon(couponBox.getAttribute('data-applied'), false);
+                drawCoupon('', false, data.coupon_saves || ' ');
+
+                // Said once, not again with every new price.
+                if (coupon.told !== coupon.applied) {
+                    coupon.told = coupon.applied;
+                    sayCoupon('success', 'data-applied');
+                }
             } else {
                 coupon.refused = coupon.applied;
                 coupon.applied = '';
+                coupon.told = '';
                 drawCoupon(data.coupon_error || '', true);
+                sayCoupon('error', '', data.coupon_error || '');
             }
         };
 
@@ -1050,14 +1070,24 @@
             coupon.applied = typedCoupon();
             couponButton.addEventListener('click', function () {
                 if (coupon.applied) {
-                    coupon.applied = '';
-                    couponField.value = '';
-                    drawCoupon('', false);
-                    requote();
-                    couponField.focus();
-                } else if (typedCoupon()) {
-                    applyCoupon();
+                    return;
                 }
+
+                if (typedCoupon()) {
+                    applyCoupon();
+                } else {
+                    sayCoupon('warning', 'data-empty');
+                    couponField.focus();
+                }
+            });
+            couponOn.querySelector('[data-coupon-remove]').addEventListener('click', function () {
+                coupon.applied = '';
+                couponField.value = '';
+                coupon.told = '';
+                drawCoupon('', false);
+                sayCoupon('info', 'data-removed');
+                requote();
+                couponField.focus();
             });
             couponField.addEventListener('keydown', function (event) {
                 // Enter applies the code; it does not place the order.

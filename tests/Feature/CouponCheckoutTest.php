@@ -172,7 +172,7 @@ it('keeps the coupon when only the price changes while placing', function () {
 it('words every coupon message in Bangla too', function () {
     $keys = fn (string $file) => collect(json_decode((string) file_get_contents(base_path("lang/{$file}.json")), true))->keys()->filter(fn ($key) => str_starts_with($key, 'coupon.'))->sort()->values()->all();
 
-    expect($keys('bn'))->toBe($keys('en'))->toHaveCount(13);
+    expect($keys('bn'))->toBe($keys('en'))->toHaveCount(15);
 });
 
 it('shows each line before the discount, so the discount is taken off once', function () {
@@ -183,5 +183,6 @@ it('shows each line before the discount, so the discount is taken off once', fun
 
     $answer = storefrontPostJson($this, '/checkout/quote', ['area_id' => storefrontDetails()['area_id'], 'payment_method' => 'cod', 'coupon_code' => 'EID10'], storefrontBasket())->assertOk();
 
+    expect($answer->json('coupon_saves'))->toContain('490.00');
     expect($answer->json('items_html'))->toContain('4,980.00')->not->toContain('4,490.00');
 });

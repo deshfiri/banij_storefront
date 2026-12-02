@@ -207,6 +207,7 @@ class CheckoutController extends Controller
             'note_html' => $quote === null ? null : trim(view('partials.delivery-note', ['quote' => $quote])->render()),
             'grand_total' => $quote === null || $quote['grand_total'] === null ? null : money($quote['grand_total']),
             'coupon' => $quote['coupon']['code'] ?? null,
+            'coupon_saves' => isset($quote['coupon']['code']) ? money($quote['discount']) : null,
             'coupon_error' => $couponError,
         ], $status, ['Cache-Control' => 'no-store, private']);
     }
