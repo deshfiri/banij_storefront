@@ -31,13 +31,20 @@ function couponRefusedAnswer(string $reason, array $details = []): array
     return [422, ['error' => ['code' => 'coupon_not_applicable', 'message' => 'No', 'details' => ['coupon_code' => 'EID10', 'reason' => $reason] + $details]]];
 }
 
-it('shows the coupon box only when the shop has a coupon', function (bool $offered) {
+it('always shows the coupon box, even while the shop has no coupon running', function (bool $offered) {
     couponShop($offered)->on('POST /checkout/quote', fn () => [200, ['data' => FakeErp::quoteData(2)]]);
 
-    $page = $this->withUnencryptedCookies([Basket::COOKIE => storefrontBasket()])->get('/checkout')->assertOk();
-
-    $offered ? $page->assertSee('name="coupon_code"', false) : $page->assertDontSee('name="coupon_code"', false);
+    $this->withUnencryptedCookies([Basket::COOKIE => storefrontBasket()])->get('/checkout')->assertOk()
+        ->assertSee('name="coupon_code"', false);
 })->with([true, false]);
+
+it('asks Banij about a code even while the shop has no coupon running', function () {
+    couponShop(false)->on('POST /checkout/quote', fn ($body) => isset($body['coupon_code']) ? couponRefusedAnswer('unknown') : [200, ['data' => FakeErp::quoteData(2)]]);
+
+    storefrontPostJson($this, '/checkout/quote', ['area_id' => storefrontDetails()['area_id'], 'payment_method' => 'cod', 'coupon_code' => 'EID10'], storefrontBasket())
+        ->assertOk()->assertJsonPath('ready', true)->assertJsonPath('coupon', null)
+        ->assertJsonPath('coupon_error', t('coupon.refused.unknown'));
+});
 
 it('works with an older Banij that says nothing about coupons', function () {
     $erp = FakeErp::shop()->on('POST /checkout/quote', fn () => [200, ['data' => FakeErp::quoteData(2)]]);
@@ -166,4 +173,15 @@ it('words every coupon message in Bangla too', function () {
     $keys = fn (string $file) => collect(json_decode((string) file_get_contents(base_path("lang/{$file}.json")), true))->keys()->filter(fn ($key) => str_starts_with($key, 'coupon.'))->sort()->values()->all();
 
     expect($keys('bn'))->toBe($keys('en'))->toHaveCount(13);
+});
+
+it('shows each line before the discount, so the discount is taken off once', function () {
+    $quote = couponQuoted();
+    $quote['items'][0]['line_total'] = FakeErp::moneyBody('4490.00');
+    $quote['items'][0]['line_subtotal'] = FakeErp::moneyBody('4980.00');
+    couponShop()->on('POST /checkout/quote', fn () => [200, ['data' => $quote]]);
+
+    $answer = storefrontPostJson($this, '/checkout/quote', ['area_id' => storefrontDetails()['area_id'], 'payment_method' => 'cod', 'coupon_code' => 'EID10'], storefrontBasket())->assertOk();
+
+    expect($answer->json('items_html'))->toContain('4,980.00')->not->toContain('4,490.00');
 });

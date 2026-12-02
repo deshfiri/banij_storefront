@@ -350,6 +350,8 @@ final class Checkouts
                 'quantity' => (int) ($line['quantity'] ?? 0),
                 'unit_price' => $money($line['unit_price'] ?? null),
                 'line_total' => $money($line['line_total'] ?? null),
+                // Before any discount; an older Banij does not say.
+                'line_subtotal' => $money($line['line_subtotal'] ?? null),
                 'in_stock' => (bool) ($availability['in_stock'] ?? true),
                 'reservable' => (bool) ($availability['reservable'] ?? true),
             ];

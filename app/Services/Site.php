@@ -98,10 +98,12 @@ final class Site
                 'enabled' => (bool) ($cod['enabled'] ?? false),
                 'maximum' => is_array($cod['maximum'] ?? null) ? $cod['maximum'] : null,
             ],
+            // Whether this Banij takes coupon codes at all; an older one never says.
+            // The box is shown even while the shop has no coupon running: Banij
+            // answers every code, and the customer always finds the box in one place.
+            'coupons' => array_key_exists('coupons', $checkout),
             // Whether a cash-on-delivery customer confirms with an SMS code. Only
             // what the ERP said: when it is silent (an older ERP) the code is asked for.
-            // Whether the shop has a coupon to try; an ERP that does not say has none.
-            'coupons' => (bool) ($checkout['coupons'] ?? false),
             'sms_verification_required' => (bool) ($checkout['sms_verification_required'] ?? true),
         ];
     }
