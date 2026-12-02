@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Services\BasketQuote;
 use App\Services\Checkouts;
+use App\Services\Coupons;
 use App\Services\Orders;
 use App\Services\Site;
 use App\Support\Tracking;
@@ -98,7 +99,7 @@ class CheckoutController extends Controller
         if ($edit !== null && $edit->cart_id === $basket->id() && $edit->status === Checkout::DRAFT) {
             $prefill = $edit->customer_json + $edit->shipping_json + [
                 'payment_method' => $edit->payment_method, 'gateway' => $edit->gateway,
-                'note' => $edit->customer_note,
+                'note' => $edit->customer_note, 'coupon_code' => $edit->coupon_code,
             ];
             $savedPath = (array) $request->session()->get('checkout_area_path', []);
             $prefill['area_path'] = ($savedPath['token'] ?? null) === $edit->token ? ($savedPath['path'] ?? []) : [];
@@ -120,6 +121,7 @@ class CheckoutController extends Controller
             'prices' => $prices,
             'methods' => (array) $site['payment_methods'],
             'gateways' => (array) $site['gateways'],
+            'coupons' => (bool) $site['coupons'],
             'pending' => $pending,
             'blocked' => $pending === null ? null : self::placementBlock($quote, $pending->payment_method, $items),
             'offer' => $pending === null || $quote === null
@@ -155,8 +157,22 @@ class CheckoutController extends Controller
             $areaId = '';
         }
 
+        $coupon = Coupons::clean(request_string($request, 'coupon_code'));
+        $area = $areaId === '' ? null : $areaId;
+        $refused = null;
+
         try {
-            $quote = $this->quotes->for($items, $areaId === '' ? null : $areaId, $payment);
+            try {
+                $quote = $this->quotes->for($items, $area, $payment, $coupon, request_string($request, 'phone'));
+            } catch (ErpException $exception) {
+                if ($coupon === '' || ! $exception->is('coupon_not_applicable')) {
+                    throw $exception;
+                }
+
+                // The code is not taken: say why, and price the cart without it.
+                $refused = Coupons::refusal($exception);
+                $quote = $this->quotes->for($items, $area, $payment);
+            }
         } catch (ErpException $exception) {
             return $this->quoteAnswer(null, match (true) {
                 $exception->is('delivery_address_required', 'validation_failed') => t('delivery.invalid_area'),
@@ -171,14 +187,14 @@ class CheckoutController extends Controller
         return $this->quoteAnswer(
             $quote, $blocked === null ? null : t($blocked), 200,
             $areaId !== '' && $blocked === null ? self::offer($quote, $areaId, $payment) : null,
-            $items,
+            $items, $refused,
         );
     }
 
     /**
      * @param  array<string, mixed>|null  $quote
      */
-    private function quoteAnswer(?array $quote, ?string $message, int $status, ?string $offer = null, array $items = []): JsonResponse
+    private function quoteAnswer(?array $quote, ?string $message, int $status, ?string $offer = null, array $items = [], ?string $couponError = null): JsonResponse
     {
         return response()->json([
             'ready' => $offer !== null,
@@ -190,6 +206,8 @@ class CheckoutController extends Controller
             'totals_html' => $quote === null ? null : view('partials.quote-totals', ['quote' => $quote, 'variant' => 'checkout'])->render(),
             'note_html' => $quote === null ? null : trim(view('partials.delivery-note', ['quote' => $quote])->render()),
             'grand_total' => $quote === null || $quote['grand_total'] === null ? null : money($quote['grand_total']),
+            'coupon' => $quote['coupon']['code'] ?? null,
+            'coupon_error' => $couponError,
         ], $status, ['Cache-Control' => 'no-store, private']);
     }
 
@@ -218,7 +236,7 @@ class CheckoutController extends Controller
         $details = $request->details();
 
         try {
-            $quote = $this->quotes->for($basket->items(), $details['area_id'], $details['payment_method']);
+            $quote = $this->quotes->for($basket->items(), $details['area_id'], $details['payment_method'], $details['coupon_code'], $details['phone']);
             $shown = request_string($request, 'checkout_offer');
             if ($shown !== '' && ! hash_equals(self::offer($quote, $details['area_id'], $details['payment_method']), $shown)) {
                 $quote['repriced'] = true;
@@ -408,6 +426,10 @@ class CheckoutController extends Controller
             return $this->backToForm(['phone' => t('checkout.error.phone')], $data);
         }
 
+        if ($exception->is('coupon_not_applicable')) {
+            return $this->backToForm(['coupon_code' => Coupons::refusal($exception)], ['coupon_code' => ''] + $data);
+        }
+
         if ($exception->isUnavailable()) {
             throw $exception;
         }
@@ -455,6 +477,20 @@ class CheckoutController extends Controller
         if ($exception->is('invalid_mobile_number')) {
             return redirect()->route('checkout.form', ['edit' => $checkout->token])
                 ->withErrors(['phone' => t('checkout.error.phone')]);
+        }
+
+        // Ended or used up since the total was shown: the order is priced again
+        // without it, and the customer confirms that total.
+        if ($exception->is('coupon_not_applicable') && $checkout->coupon_code !== null) {
+            flash_message('warning', Coupons::refusal($exception));
+
+            try {
+                $this->checkouts->withoutCoupon($checkout);
+            } catch (ErpException) {
+                return redirect()->route('checkout.form', ['edit' => $checkout->token]);
+            }
+
+            return $this->confirmation($checkout);
         }
 
         if ($exception->is('payment_method_unavailable')) {

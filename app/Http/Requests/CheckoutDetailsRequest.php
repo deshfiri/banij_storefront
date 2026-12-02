@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Customer;
+use App\Services\Coupons;
 use App\Services\Site;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -28,6 +29,7 @@ class CheckoutDetailsRequest extends FormRequest
     private const LENGTHS = [
         'name' => 160, 'phone' => 32, 'email' => 254, 'line1' => 255, 'line2' => 255, 'city' => 120,
         'district' => 120, 'postcode' => 20, 'area_id' => 80, 'note' => 1000, 'payment_method' => 20, 'gateway' => 40,
+        'coupon_code' => 64,
     ];
 
     public function authorize(): bool
@@ -63,6 +65,8 @@ class CheckoutDetailsRequest extends FormRequest
             $clean['gateway'] = $this->gateways[0];
         }
 
+        $clean['coupon_code'] = Coupons::clean($clean['coupon_code']);
+
         $this->merge($clean);
     }
 
@@ -86,6 +90,7 @@ class CheckoutDetailsRequest extends FormRequest
             'area_id' => ['required', $this->check(fn (string $v): bool => preg_match('/^(district|upazila|union):[A-Za-z0-9-]{1,32}:[A-Za-z0-9]{1,32}$/', $v) === 1, 'checkout.error.area')],
             'note' => ['nullable'],
             'gateway' => ['nullable'],
+            'coupon_code' => ['nullable'],
             'payment_method' => ['required', function (string $attribute, mixed $value, Closure $fail): void {
                 if (! in_array($value, $this->methods, true)) {
                     $fail(t('checkout.error.payment_method'));

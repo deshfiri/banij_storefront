@@ -141,7 +141,6 @@
                 <div class="ck-sect-sep" role="presentation"></div>
 
                 <div class="co-areas" data-areas data-area-path="{{ json_encode($areaPath) }}" hidden>
-                    <p class="co-help">{{ t('checkout.area_help') }}</p>
                     <div class="co-row co-row-3">
                         <div class="co-field co-select">
                             <label for="area-division">{{ t('checkout.division') }}</label>
@@ -255,6 +254,17 @@
                 {{-- Order summary: replaced with the ERP's fresh figures when the area changes. --}}
                 <div class="ck-side-sect">
                     <h3 class="ck-sum-h">{{ t('cart.summary') }}</h3>
+                    @if ($coupons && $pending === null && $items !== [])
+                        @php($couponValue = (string) old('coupon_code', $prefill['coupon_code'] ?? ''))
+                        <div class="co-coupon" data-coupon data-apply="{{ t('coupon.apply') }}" data-remove="{{ t('coupon.remove') }}" data-applied="{{ t('coupon.applied') }}">
+                            <label for="coupon_code">{{ t('coupon.label') }}</label>
+                            <div class="co-coupon-row">
+                                <input id="coupon_code" name="coupon_code" form="checkout-form" type="text" value="{{ $couponValue }}" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="{{ t('coupon.placeholder') }}" aria-describedby="coupon-status">
+                                <button type="button" data-coupon-apply hidden>{{ t('coupon.apply') }}</button>
+                            </div>
+                            <p id="coupon-status" class="co-coupon-status @error('coupon_code') is-error @enderror" role="status" data-coupon-status @if (! $errors->has('coupon_code')) hidden @endif>{{ $errors->first('coupon_code') }}</p>
+                        </div>
+                    @endif
                     <div class="sk-region">
                         <div data-quote-totals aria-live="polite">
                             @if ($hasQuote)

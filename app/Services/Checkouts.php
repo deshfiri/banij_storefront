@@ -70,6 +70,7 @@ final class Checkouts
             'payment_method' => $data['payment_method'],
             'gateway' => ($data['gateway'] ?? '') !== '' ? $data['gateway'] : null,
             'customer_note' => $data['note'] !== '' ? $data['note'] : null,
+            'coupon_code' => $quote['coupon']['code'] ?? null,
             'quote_json' => $quote,
         ];
         $token ??= bin2hex(random_bytes(20));
@@ -112,7 +113,7 @@ final class Checkouts
             'items' => array_map(static fn (array $line): array => ['sku' => $line['sku'], 'quantity' => (int) $line['quantity']], $checkout->items_json),
             'payment_method' => $checkout->payment_method,
             'delivery' => ['area_id' => $shipping['area_id'] ?? null],
-        ]);
+        ] + self::couponBody((string) $checkout->coupon_code, (string) ($checkout->customer_json['phone'] ?? '')));
 
         $quote = self::normaliseQuote(is_array($response['data'] ?? null) ? $response['data'] : []);
 
@@ -266,9 +267,32 @@ final class Checkouts
                 'grand_total' => self::claim($quote['grand_total'] ?? null, $currency),
             ],
             'payment' => $payment,
-            'coupon_code' => null,
+            'coupon_code' => $checkout->coupon_code,
             'customer_note' => $checkout->customer_note,
         ];
+    }
+
+    /**
+     * Forget a coupon the ERP no longer takes, and price the order without it.
+     * The customer sees the new total and confirms it, under a new key.
+     *
+     * @throws ErpException
+     */
+    public function withoutCoupon(Checkout $checkout): void
+    {
+        $checkout->forceFill(['coupon_code' => null, 'idempotency_key' => Signature::nonce(), 'quote_json' => null])->save();
+
+        $checkout->update(['quote_json' => ['repriced' => true] + $this->quote($checkout)]);
+    }
+
+    /**
+     * What a quote says about a coupon: nothing at all without one.
+     *
+     * @return array{coupon_code?: string, customer_mobile?: string}
+     */
+    public static function couponBody(string $coupon, string $mobile): array
+    {
+        return $coupon === '' ? [] : array_filter(['coupon_code' => $coupon, 'customer_mobile' => mb_substr(trim($mobile), 0, 32)]);
     }
 
     /**
@@ -331,6 +355,7 @@ final class Checkouts
             ];
         }
 
+        $coupon = is_array($data['coupon'] ?? null) && is_string($data['coupon']['code'] ?? null) ? $data['coupon'] : null;
         $payment = is_array($data['payment'] ?? null) ? $data['payment'] : [];
         $cod = is_array($payment['cod'] ?? null) ? $payment['cod'] : [];
 
@@ -339,6 +364,7 @@ final class Checkouts
             'items' => $items,
             'subtotal' => $money($data['subtotal'] ?? null),
             'discount' => $money($data['discount'] ?? null),
+            'coupon' => $coupon === null ? null : ['code' => $coupon['code']],
             'shipping' => $money($data['shipping'] ?? null),
             'tax' => $money($data['tax'] ?? null),
             'tax_included' => $money($data['tax_included'] ?? null),
@@ -363,8 +389,8 @@ final class Checkouts
         $authoritative = is_array($details['authoritative'] ?? null) ? $details['authoritative'] : [];
         $quote = self::normaliseQuote(['currency' => $currency] + $authoritative);
 
-        // What the revision does not carry (the COD terms, availability) is kept.
-        foreach (['cod_eligible', 'cod_maximum', 'tax_included'] as $keep) {
+        // What the revision does not carry (the COD terms, availability, the coupon) is kept.
+        foreach (['cod_eligible', 'cod_maximum', 'tax_included', 'coupon'] as $keep) {
             if ($quote[$keep] === null || $quote[$keep] === true) {
                 $quote[$keep] = $previous[$keep] ?? $quote[$keep];
             }

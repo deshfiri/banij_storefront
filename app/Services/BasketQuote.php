@@ -26,11 +26,13 @@ final class BasketQuote
      *
      * @param  list<array{sku: string, quantity: int}>  $items
      * @param  string|null  $areaId  a delivery area id from the ERP's directory
+     * @param  string  $coupon  a coupon code the customer typed; the ERP refuses one it does not take
+     * @param  string  $mobile  who is buying, for a coupon's limit per customer
      * @return array<string, mixed> the quote, normalised as {@see Checkouts::normaliseQuote()} does
      *
      * @throws ErpException
      */
-    public function for(array $items, ?string $areaId = null, ?string $paymentMethod = null): array
+    public function for(array $items, ?string $areaId = null, ?string $paymentMethod = null, string $coupon = '', string $mobile = ''): array
     {
         $methods = (array) $this->site->get()['payment_methods'];
         $body = [
@@ -42,7 +44,7 @@ final class BasketQuote
             $body['delivery'] = ['area_id' => $areaId];
         }
 
-        $response = $this->erp->post('/checkout/quote', $body);
+        $response = $this->erp->post('/checkout/quote', $body + Checkouts::couponBody($coupon, $mobile));
 
         return Checkouts::normaliseQuote(is_array($response['data'] ?? null) ? $response['data'] : []);
     }

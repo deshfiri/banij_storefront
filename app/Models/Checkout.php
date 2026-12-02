@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $payment_method
  * @property string|null $gateway
  * @property string|null $customer_note
+ * @property string|null $coupon_code
  * @property array<string, mixed>|null $quote_json
  * @property string|null $placed_order_id
  */
@@ -32,7 +33,7 @@ class Checkout extends Model
 
     protected $fillable = [
         'token', 'cart_id', 'reference', 'idempotency_key', 'status', 'customer_json', 'shipping_json',
-        'billing_json', 'items_json', 'payment_method', 'gateway', 'customer_note', 'quote_json', 'placed_order_id',
+        'billing_json', 'items_json', 'payment_method', 'gateway', 'customer_note', 'coupon_code', 'quote_json', 'placed_order_id',
     ];
 
     protected function casts(): array

@@ -17,7 +17,7 @@
 <dl class="{{ $checkoutView ? 'co-totals' : 'totals' }}">
     <div><dt>{{ t('totals.subtotal') }}</dt><dd>{{ money($quote['subtotal']) }}</dd></div>
     @if (! Money::isZero($quote['discount']))
-        <div class="{{ $checkoutView ? 'co-discount' : '' }}"><dt>{{ t('totals.discount') }}</dt><dd>− {{ money($quote['discount']) }}</dd></div>
+        <div class="{{ $checkoutView ? 'co-discount' : '' }}"><dt>{{ t('totals.discount') }}@if (! empty($quote['coupon']['code'])) <span class="muted small">({{ $quote['coupon']['code'] }})</span>@endif</dt><dd>− {{ money($quote['discount']) }}</dd></div>
     @endif
     <div data-delivery-line>
         <dt>{{ t('totals.shipping') }}@if ($areaLabel !== null) <span class="muted small">({{ $areaLabel }})</span>@endif</dt>

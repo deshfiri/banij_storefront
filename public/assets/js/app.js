@@ -931,6 +931,42 @@
         var summaryBox = document.querySelector('.co-summary');
         var ready = false;
 
+        // A coupon is applied by its own button, then sent with every quote.
+        // The ERP says whether it is taken; a code it refuses is let go.
+        var couponBox = document.querySelector('[data-coupon]');
+        var couponField = couponBox ? couponBox.querySelector('[name="coupon_code"]') : null;
+        var couponButton = couponBox ? couponBox.querySelector('[data-coupon-apply]') : null;
+        var couponStatus = couponBox ? couponBox.querySelector('[data-coupon-status]') : null;
+        var coupon = { applied: '', refused: '' };
+
+        var typedCoupon = function () {
+            return couponField ? couponField.value.trim().toUpperCase() : '';
+        };
+
+        var drawCoupon = function (message, isError) {
+            couponField.readOnly = coupon.applied !== '';
+            couponBox.classList.toggle('is-applied', coupon.applied !== '');
+            couponButton.textContent = couponBox.getAttribute(coupon.applied ? 'data-remove' : 'data-apply');
+            couponStatus.textContent = message || '';
+            couponStatus.hidden = !message;
+            couponStatus.classList.toggle('is-error', !!isError);
+        };
+
+        var answerCoupon = function (ok, data) {
+            if (!couponBox || !coupon.applied || !ok) {
+                return;
+            }
+
+            if (data.coupon) {
+                coupon.applied = couponField.value = data.coupon;
+                drawCoupon(couponBox.getAttribute('data-applied'), false);
+            } else {
+                coupon.refused = coupon.applied;
+                coupon.applied = '';
+                drawCoupon(data.coupon_error || '', true);
+            }
+        };
+
         var lock = function (locked) {
             submitButtons(quoteForm).forEach(function (button) {
                 button.disabled = locked;
@@ -947,6 +983,7 @@
 
         var show = function (ok, data) {
             setBusy(false);
+            answerCoupon(ok, data);
             ready = !!(ok && data.ready);
             offer.value = ready ? data.offer : '';
 
@@ -988,10 +1025,60 @@
             freshFigures(
                 quoteState,
                 quoteForm.getAttribute('data-quote-url'),
-                { _token: csrf(quoteForm), area_id: areaField.value, payment_method: payment ? payment.value : '' },
+                {
+                    _token: csrf(quoteForm),
+                    area_id: areaField.value,
+                    payment_method: payment ? payment.value : '',
+                    coupon_code: coupon.applied,
+                    phone: coupon.applied && phoneField ? phoneField.value : '',
+                },
                 show,
             );
         };
+
+        var phoneField = quoteForm.querySelector('[name="phone"]');
+
+        var applyCoupon = function () {
+            coupon.refused = '';
+            coupon.applied = typedCoupon();
+            drawCoupon('', false);
+            requote();
+        };
+
+        if (couponBox) {
+            couponButton.hidden = false;
+            coupon.applied = typedCoupon();
+            couponButton.addEventListener('click', function () {
+                if (coupon.applied) {
+                    coupon.applied = '';
+                    couponField.value = '';
+                    drawCoupon('', false);
+                    requote();
+                    couponField.focus();
+                } else if (typedCoupon()) {
+                    applyCoupon();
+                }
+            });
+            couponField.addEventListener('keydown', function (event) {
+                // Enter applies the code; it does not place the order.
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+
+                    if (!coupon.applied && typedCoupon()) {
+                        applyCoupon();
+                    }
+                }
+            });
+
+            // A coupon may be limited per customer, who is known by the number.
+            if (phoneField) {
+                phoneField.addEventListener('change', function () {
+                    if (coupon.applied) {
+                        requote();
+                    }
+                });
+            }
+        }
 
         areaField.addEventListener('areachange', requote);
         quoteForm.querySelectorAll('input[name="payment_method"]').forEach(function (option) {
@@ -1013,6 +1100,15 @@
                     if (areaError && !areaField.value) {
                         areaError.textContent = areaError.getAttribute('data-required') || '';
                         areaError.hidden = !areaError.textContent;
+                    }
+                } else if (couponField && !coupon.applied && typedCoupon()) {
+                    // Typed but not applied: try it first. Refused already: leave it out.
+                    if (typedCoupon() === coupon.refused) {
+                        couponField.value = '';
+                    } else {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        applyCoupon();
                     }
                 }
             },

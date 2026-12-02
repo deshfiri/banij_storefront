@@ -100,6 +100,8 @@ final class Site
             ],
             // Whether a cash-on-delivery customer confirms with an SMS code. Only
             // what the ERP said: when it is silent (an older ERP) the code is asked for.
+            // Whether the shop has a coupon to try; an ERP that does not say has none.
+            'coupons' => (bool) ($checkout['coupons'] ?? false),
             'sms_verification_required' => (bool) ($checkout['sms_verification_required'] ?? true),
         ];
     }
