@@ -89,7 +89,29 @@ final class SafeHtml
     /** Whether a stored value is HTML rather than text typed before the editor. */
     public static function looksLikeHtml(?string $value): bool
     {
-        return is_string($value) && preg_match('#<(p|br|h[2-4]|ul|ol|li|strong|b|em|i|u|a|blockquote|hr)\b#i', $value) === 1;
+        // Saved by the editor, a page always starts with a block (paragraph,
+        // heading, list, quote, rule). Anything else is text from before the
+        // editor, whatever angle brackets it happens to contain.
+        return is_string($value) && preg_match('#^\s*<(p|h[2-4]|ul|ol|blockquote|hr)\b#i', $value) === 1;
+    }
+
+    /**
+     * The editor's HTML, cleaned, and starting with a block: text typed
+     * before the first paragraph or heading becomes a paragraph of its own,
+     * so what is kept is always recognisable as HTML ({@see looksLikeHtml()}).
+     */
+    public static function cleanBlocks(?string $html): string
+    {
+        $clean = self::clean($html);
+
+        if ($clean === '' || self::looksLikeHtml($clean)) {
+            return $clean;
+        }
+
+        $first = preg_match('#<(p|h[2-4]|ul|ol|blockquote|hr)\b#i', $clean, $match, PREG_OFFSET_CAPTURE) === 1 ? (int) $match[0][1] : strlen($clean);
+        $leading = substr($clean, 0, $first);
+
+        return '<p>'.trim($leading).'</p>'.substr($clean, $first);
     }
 
     private static function walk(DOMNode $node): void
