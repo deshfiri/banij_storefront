@@ -1,8 +1,7 @@
 {{-- Category navigation: the ERP's categories, none drawn when it has none. --}}
 @if (!empty($categories))
     @php
-        // The marquee scrolls by half its track, so it only loops cleanly when one group is wider
-        // than the screen. A short list stays put and scrolls by hand instead.
+        // A long list has a second set available for looping when it overflows.
         $marquee = count($categories) >= 8;
         $currentSlug = request()->routeIs('categories.show') ? (string) request()->route('slug') : null;
         $allActive = request()->routeIs('home', 'products.index');

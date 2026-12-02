@@ -17,3 +17,9 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /node_modules
+
+# Photos customers send with reviews
+/public/uploads
+
+# Local copies of .env (they hold the store token and secrets)
+/.env.backup*

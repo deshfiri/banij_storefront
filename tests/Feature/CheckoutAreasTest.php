@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Checkout;
 use App\Services\Basket;
 use Tests\Support\FakeErp;
 
@@ -51,7 +52,7 @@ it('draws the checkout page with its three area selects and the ERP\'s own figur
         ->toContain('M / Navy')
         ->toContain('৳4,980.00')   // subtotal and line total, as the ERP sent them
         ->toContain('৳5,040.00')   // grand total
-        ->toContain('Delivery Outside Dhaka: ৳60.00 per order.');
+        ->toContain('৳60.00');   // the delivery charge, in the summary
 });
 
 it('asks for the district, and shows no total, while the ERP has no area to price delivery for', function () {
@@ -61,7 +62,7 @@ it('asks for the district, and shows no total, while the ERP has no area to pric
 
     expect($html)
         ->toContain('৳4,980.00')
-        ->toContain('Choose your district to see the delivery charge.')
+        ->toContain('Please select your District')
         ->not->toContain('co-grand')
         ->not->toContain('৳5,040.00');
 });
@@ -102,14 +103,22 @@ it('keeps what the customer typed when a field is wrong, and says what to fix', 
     $html = $this->followingRedirects()->withSession(['_old_input' => ['name' => 'Nusrat Jahan', 'phone' => '123'], 'errors' => $response->baseResponse->getSession()->get('errors')])
         ->withUnencryptedCookies([Basket::COOKIE => storefrontBasket()])->get('/checkout')->getContent();
 
-    expect($html)->toContain('value="Nusrat Jahan"')->toContain('Please enter a valid mobile number.');
+    expect($html)->toContain('value="Nusrat Jahan"')->toContain('Enter a valid Bangladeshi mobile number, e.g. 01712345678.');
 });
 
-it('sends valid details on to the review step', function () {
-    FakeErp::shop()->on('POST /checkout/quote', fn () => [200, ['data' => FakeErp::quoteData(2)]]);
+it('confirms the total on checkout itself when the form has no displayed quote', function () {
+    $erp = FakeErp::shop()
+        ->on('POST /checkout/quote', fn () => [200, ['data' => FakeErp::quoteData(2)]])
+        ->on('POST /orders', fn () => [201, ['data' => FakeErp::orderBody()]]);
+    $cookies = [Basket::COOKIE => storefrontBasket()];
 
-    $response = storefrontPost($this, '/checkout', storefrontDetails(), [], [Basket::COOKIE => storefrontBasket()]);
+    $response = storefrontPost($this, '/checkout', storefrontDetails(), [], $cookies);
+    $checkout = Checkout::query()->sole();
+    $url = route('checkout.form', ['confirm' => $checkout->token]);
 
-    expect($response->headers->get('Location'))->toStartWith(url('/checkout/'));
-    $response->assertSessionHasNoErrors();
+    $response->assertRedirect($url)->assertSessionHasNoErrors();
+    expect($erp->calls('POST', '/orders'))->toBe([]);
+    storefrontGet($this, '/checkout/'.$checkout->token, [], $cookies)->assertRedirect($url);
+    storefrontGet($this, $url, [], $cookies)->assertOk()->assertSee('Place order')->assertDontSee('Review your order');
+    $this->withUnencryptedCookies([Basket::COOKIE => storefrontBasket()])->get($url)->assertNotFound();
 });

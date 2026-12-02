@@ -120,20 +120,18 @@
         </nav>
 
         <details class="sh-filters" data-sheet>
-            <summary class="sh-filter-btn">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+            <summary class="btn btn-quiet sh-filter-btn">
                 <span>{{ t('catalog.filters') }}</span>
                 @if ($active !== [])<span class="sh-filter-badge">{{ num((string) count($active)) }}</span>@endif
             </summary>
 
-            <div class="sh-sheet" role="dialog" aria-label="{{ t('catalog.filters') }}">
+            <div class="sh-sheet" role="dialog" aria-modal="true" aria-label="{{ t('catalog.filters') }}">
                 <div class="sh-sheet-overlay" data-sheet-close></div>
                 <div class="sh-sheet-panel">
-                    <span class="sh-sheet-handle" aria-hidden="true"></span>
                     <div class="sh-sheet-head">
                         <h2 class="sh-sheet-title">{{ t('catalog.filters') }}</h2>
-                        <button type="button" class="sh-sheet-close" data-sheet-close hidden aria-label="×">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                        <button type="button" class="sh-sheet-close" data-sheet-close hidden aria-label="{{ t('catalog.close_filters') }}">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
                         </button>
                     </div>
 
@@ -211,9 +209,9 @@
                             </section>
                         </div>
 
-                        <div class="sh-sheet-foot">
-                            <a class="sh-sheet-reset" href="{{ $resetUrl }}">{{ t('catalog.reset') }}</a>
-                            <button class="sh-sheet-apply" type="submit">{{ t('catalog.apply') }}</button>
+                        <div class="sh-sheet-foot drawer-actions">
+                            <a class="btn btn-quiet drawer-action" href="{{ $resetUrl }}">{{ t('catalog.reset') }}</a>
+                            <button class="btn drawer-action" type="submit">{{ t('catalog.apply') }}</button>
                         </div>
                     </form>
                 </div>

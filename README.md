@@ -14,8 +14,8 @@ it again.
 - Home, catalogue, category and search pages with the ERP's filters and sorts; product pages with
   variants, gallery and availability.
 - A cart that remembers SKUs and quantities (never prices) and is priced by `POST /checkout/quote`.
-- Guest checkout with cash on delivery or online payment, a review step, price-change
-  reconfirmation, and idempotent order submission.
+- Guest checkout with cash on delivery or online payment, direct order submission, and
+  confirmation on checkout when the total changes.
 - Order page: pay, cancel, confirm a cash-on-delivery code, request a return.
 - Order lookup by reference **and** mobile number (rate-limited). Knowing a number grants nothing.
 - English and Bangla, light and dark, mobile-first.
@@ -42,7 +42,9 @@ JavaScript are plain files in `public/assets`.
    was running the earlier plain-PHP storefront upgrades in place with the same command (its tables
    are kept; only the session table is rebuilt). On cPanel or any host with no shell, open
    `https://your-domain/migrate` instead (add `?token=…` when `MIGRATE_TOKEN` is set in `.env`, which
-   is recommended).
+   is recommended). With `CC_TOKEN` set, `https://your-domain/cc/{CC_TOKEN}` clears the caches, migrates
+   and links the storage folder in one go; it is off while `CC_TOKEN` is empty, and it never replaces an
+   `APP_KEY` that is already set (that would sign every customer out).
 7. `php artisan storefront:doctor` — checks the database, the connection to the ERP, the website's
    status. Exit code 1 if something needs attention.
 8. Cron, every minute: `php /path/to/storefront/artisan schedule:run` (or, hourly,
@@ -82,6 +84,16 @@ resources/views/  Blade templates     lang/  en.json, bn.json
 routes/           web.php (the shop), system.php (health, migrate, webhook — no session)
 public/assets/    CSS, JS, images
 ```
+
+## Marketing and conversion tracking
+
+Google (GTM, server-side GTM, GA4, Google Ads conversions with enhanced conversions, Merchant Center feed, Search Console), Meta (Pixel, domain verification, catalogue feed) and TikTok (Pixel, catalogue feed) are switched on per shop in Banij (Websites → Marketing & tracking). The storefront receives **public ids only** in `GET /site` → `tracking`; every server-side token stays in Banij.
+
+- `app/Support/Tracking.php` reads and checks the ids, builds the per-request CSP nonce, the data-layer items and the visit context; `public/assets/js/tracking.js` loads the tags (consent mode v2 first), pushes GA4-shaped events to `window.dataLayer`, maps them to Meta and TikTok names with the same `event_id`, and relays the deduplicated ones to `POST /tracking/events`.
+- `CaptureAttribution` keeps UTM and click ids (gclid, gbraid, wbraid, fbclid, ttclid) in the first-party `sf_attr` cookie (90 days); checkout sends them, the GA client id and the pixels' cookies with the order, so Banij's server-side conversions are attributed.
+- A purchase is pushed in the browser only at the shop's chosen moment (`cod_purchase_trigger`; online orders when paid), with event id `purchase.{reference}` — the one Banij's server-side copy uses.
+- Feeds: `/feeds/google.xml` (Merchant Center RSS), `/feeds/meta.xml`, `/feeds/tiktok.csv` (TikTok's columns), one row per variant SKU; only when the shop switched that feed on.
+- With no tag switched on, nothing changes: the page CSP stays `script-src 'self'` and no tracking script loads.
 
 ## Money and security notes
 

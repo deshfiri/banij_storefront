@@ -5,7 +5,11 @@ namespace App\Http\Controllers;
 use App\Erp\Client;
 use App\Erp\ErpException;
 use App\Http\Middleware\LoadStorefront;
+use App\Models\ContactMessage;
+use App\Models\Customer;
 use App\Services\ApiCache;
+use App\Services\Messages;
+use App\Support\Tracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -72,6 +76,80 @@ class SystemController extends Controller
     }
 
     /**
+     * A message from the contact page, handed to Banij, which keeps it for the
+     * shop and emails it on. A form a bot filled in (the hidden field) is
+     * answered as if sent, and nothing is kept.
+     */
+    public function contactSend(Request $request, Messages $messages): RedirectResponse
+    {
+        if (request_string($request, 'website') !== '') {
+            flash_message('success', t('contact.sent'));
+
+            return redirect()->route('contact');
+        }
+
+        $name = mb_substr(request_string($request, 'name'), 0, 160);
+        $phone = Customer::normaliseMobile(request_string($request, 'phone'));
+        $email = mb_strtolower(mb_substr(request_string($request, 'email'), 0, 254));
+        $subject = mb_substr(request_string($request, 'subject'), 0, 200);
+        $message = trim(mb_substr((string) $request->input('message', ''), 0, 5000));
+        $errors = [];
+
+        if (mb_strlen($name) < 2) {
+            $errors['name'] = t('checkout.error.name');
+        }
+
+        if ($phone === '') {
+            $errors['phone'] = t('checkout.error.phone');
+        }
+
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $errors['email'] = t('checkout.error.email');
+        }
+
+        if (mb_strlen($subject) < 2) {
+            $errors['subject'] = t('contact.error.subject');
+        }
+
+        if (mb_strlen($message) < 10) {
+            $errors['message'] = t('contact.error.message');
+        }
+
+        if ($errors !== []) {
+            return redirect()->route('contact')->withErrors($errors)->withInput($request->only('name', 'phone', 'email', 'subject', 'message'));
+        }
+
+        $sent = new ContactMessage([
+            'name' => $name, 'phone' => $phone, 'email' => $email, 'subject' => $subject,
+            'message' => $message, 'customer_id' => $request->user()?->getAuthIdentifier(),
+        ]);
+
+        // Banij keeps it for the shop (and emails it on). Only when Banij cannot
+        // take it just now is it kept here, so nothing a customer wrote is lost.
+        if (! $messages->contactMessage($sent)) {
+            $sent->save();
+        }
+
+        // A customer reaching out: Contact, and a lead, for the shop's tags.
+        Tracking::flash('contact');
+        Tracking::flash('generate_lead');
+
+        flash_message('success', t('contact.sent'));
+
+        return redirect()->route('contact');
+    }
+
+    /** The shop's policy pages: privacy, terms of service, delivery & returns. */
+    public function policy(string $policy): View
+    {
+        $titles = ['privacy' => 'page.privacy', 'terms' => 'page.terms', 'delivery' => 'page.delivery_returns'];
+
+        abort_unless(isset($titles[$policy]), 404);
+
+        return view('pages.policy', ['title' => t($titles[$policy]), 'policy' => $policy]);
+    }
+
+    /**
      * Liveness: unauthenticated and revealing nothing but "up".
      */
     public function health(): JsonResponse
@@ -83,6 +161,47 @@ class SystemController extends Controller
         }
 
         return response()->json(['status' => 'ok']);
+    }
+
+    /**
+     * The deploy hook for hosts with no shell: clear the caches, migrate, link
+     * the storage folder. Off until CC_TOKEN is set (a 404 otherwise, as for
+     * any other address). An APP_KEY is generated only when there is none:
+     * replacing one signs every customer out and makes encrypted values unreadable.
+     */
+    public function deploy(string $token): Response
+    {
+        $expected = (string) config('services.cc_token');
+
+        if ($expected === '' || ! hash_equals($expected, $token)) {
+            abort(404);
+        }
+
+        $done = [];
+
+        try {
+            Artisan::call('optimize:clear');
+            $done[] = 'Caches cleared.';
+
+            if ((string) config('app.key') === '') {
+                Artisan::call('key:generate', ['--force' => true]);
+                $done[] = 'Application key generated.';
+            }
+
+            Artisan::call('migrate', ['--force' => true]);
+            $done[] = trim(Artisan::output());
+
+            if (! file_exists(public_path('storage'))) {
+                Artisan::call('storage:link');
+                $done[] = 'Storage linked.';
+            }
+        } catch (Throwable $throwable) {
+            report($throwable);
+
+            return response(implode("\n", [...$done, 'Failed: '.$throwable->getMessage()])."\n", 500)->header('Content-Type', 'text/plain');
+        }
+
+        return response(implode("\n", $done)."\n")->header('Content-Type', 'text/plain');
     }
 
     /**

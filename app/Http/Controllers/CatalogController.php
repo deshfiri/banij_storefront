@@ -3,8 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Erp\ErpException;
+use App\Models\Customer;
 use App\Services\Catalog;
+use App\Services\Reviews;
 use App\Services\Site;
+use App\Support\Tracking;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -79,6 +83,21 @@ class CatalogController extends Controller
 
         $title = $category['name'] ?? ($filters['q'] !== '' ? t('catalog.search_results', ['q' => $filters['q']]) : t('catalog.all_products'));
 
+        // For the shop's marketing tags: the search, and the list shown.
+        $tracking = app(Tracking::class);
+        $listName = $filters['q'] !== '' ? 'search' : (string) ($category['name'] ?? 'all_products');
+
+        if ($filters['q'] !== '' && $cursor === '') {
+            $tracking->push('search', ['search_term' => $filters['q']]);
+        }
+
+        if ($page['products'] !== []) {
+            $tracking->push('view_item_list', [
+                'list' => $listName,
+                'items' => array_map(static fn (array $product) => Tracking::item($product), array_slice(array_filter($page['products'], 'is_array'), 0, 24)),
+            ]);
+        }
+
         return view('catalog.index', [
             'title' => (string) $title,
             'products' => $page['products'],
@@ -93,13 +112,129 @@ class CatalogController extends Controller
         ]);
     }
 
+    /**
+     * "You may also like": other products from the same category, topped up
+     * with the newest when the category has few. Never fails the page.
+     *
+     * @param  array<string, mixed>  $product
+     * @return list<array<string, mixed>>
+     */
+    private function related(array $product): array
+    {
+        $own = (string) ($product['slug'] ?? '');
+        $category = (string) ($product['categories'][0]['slug'] ?? '');
+        $found = [];
+        $limit = 6;
+        $filters = $category !== '' ? [['category' => $category]] : [];
+        $filters[] = ['sort' => 'newest'];
+
+        foreach ($filters as $filter) {
+            try {
+                $candidates = $this->catalog->products($filter, null, $limit + 1)['products'];
+            } catch (ErpException) {
+                continue;
+            }
+
+            foreach ($candidates as $candidate) {
+                $slug = (string) ($candidate['slug'] ?? '');
+
+                if ($slug !== '' && $slug !== $own && ! isset($found[$slug])) {
+                    $found[$slug] = $candidate;
+
+                    if (count($found) === $limit) {
+                        return array_values($found);
+                    }
+                }
+            }
+        }
+
+        // Keep complete two-card rows on narrow screens.
+        return array_slice(array_values($found), 0, count($found) - count($found) % 2);
+    }
+
+    /**
+     * Search suggestions for the header's search box (the DFCOMMERCE dropdown):
+     * a few products, and the categories and brands whose names match. Read
+     * through the same short catalogue cache as the listing pages.
+     */
+    public function suggest(Request $request): JsonResponse
+    {
+        $q = mb_substr(trim(request_string($request, 'q')), 0, 100);
+        $answer = ['q' => $q, 'products' => [], 'categories' => [], 'brands' => [], 'all' => route('search', ['q' => $q])];
+
+        if (mb_strlen($q) < 2) {
+            return response()->json($answer);
+        }
+
+        try {
+            $products = $this->catalog->products(['q' => $q], null, 6)['products'];
+        } catch (ErpException) {
+            $products = [];
+        }
+
+        $brands = [];
+
+        foreach ($products as $product) {
+            $compare = null;
+
+            foreach ((array) ($product['variants'] ?? []) as $variant) {
+                if (is_array($variant) && is_array($variant['compare_at_price'] ?? null)) {
+                    $compare = $variant['compare_at_price'];
+                    break;
+                }
+            }
+
+            $brand = is_array($product['brand'] ?? null) ? $product['brand'] : [];
+            $price = Catalog::startingPrice($product);
+
+            $answer['products'][] = [
+                'name' => (string) ($product['name'] ?? ''),
+                'url' => route('products.show', ['slug' => (string) ($product['slug'] ?? '')]),
+                'image' => safe_url(Catalog::primaryImage($product)),
+                'brand' => (string) ($brand['name'] ?? ''),
+                'price' => $price !== null ? money($price) : '',
+                'compare' => $compare !== null ? money($compare) : '',
+            ];
+
+            $brandSlug = (string) ($brand['slug'] ?? '');
+
+            if ($brandSlug !== '' && ! isset($brands[$brandSlug]) && mb_stripos((string) ($brand['name'] ?? ''), $q) !== false) {
+                $brands[$brandSlug] = ['name' => (string) $brand['name'], 'url' => route('products.index', ['brand' => $brandSlug])];
+            }
+        }
+
+        foreach ($this->catalog->categories() as $category) {
+            if (count($answer['categories']) < 4 && ($category['slug'] ?? '') !== '' && mb_stripos((string) ($category['name'] ?? ''), $q) !== false) {
+                $answer['categories'][] = ['name' => (string) $category['name'], 'url' => route('categories.show', ['slug' => (string) $category['slug']])];
+            }
+        }
+
+        $answer['brands'] = array_values(array_slice($brands, 0, 4));
+
+        return response()->json($answer, 200, ['Cache-Control' => 'no-store, private']);
+    }
+
     public function show(string $slug): View
     {
         $product = $this->catalog->product($slug);
 
         abort_if($product === null, 404);
 
+        // Reviews, and whether this visitor may write one (a delivered order of theirs held it),
+        // under the product's own slug whichever address it was reached by.
+        $reviewSlug = is_string($product['slug'] ?? null) && $product['slug'] !== '' ? $product['slug'] : $slug;
+        $reviews = app(Reviews::class);
+        $customer = request()->user();
+        $skus = array_values(array_filter(array_map(static fn ($v) => is_array($v) ? (string) ($v['sku'] ?? '') : '', (array) ($product['variants'] ?? []))));
+        $mine = $customer instanceof Customer ? $reviews->reviewed($customer, $reviewSlug) : null;
+
+        app(Tracking::class)->push('view_item', ['items' => [Tracking::item($product)]]);
+
         return view('catalog.show', [
+            'reviews' => $reviews->forProduct($reviewSlug),
+            'canReview' => $customer instanceof Customer && $mine === null && $reviews->eligibility($customer, $skus) !== null,
+            'myReview' => $mine,
+            'related' => $this->related($product),
             'title' => (string) ($product['seo']['title'] ?? $product['name'] ?? ''),
             'description' => plain_text((string) ($product['seo']['description'] ?? $product['short_description'] ?? ''), 160),
             'product' => $product,

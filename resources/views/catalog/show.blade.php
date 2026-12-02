@@ -49,7 +49,7 @@
         <div class="pd-stage">
             <div class="pd-main-img">
                 @if ($media !== [])
-                    <img id="hero-image" class="hero-image" src="{{ safe_url($media[0]['url']) }}" alt="{{ $media[0]['alt'] ?? $productName }}" width="800" height="800" data-fallback="hero-fallback">
+                    <img id="hero-image" class="hero-image" src="{{ safe_url($media[0]['url']) }}" alt="{{ $media[0]['alt'] ?? $productName }}" width="800" height="800" fetchpriority="high" decoding="async" data-fallback="hero-fallback">
                     <div id="hero-fallback" class="hero-image placeholder" role="img" aria-label="{{ t('ui.image_missing') }}" hidden><span>{{ mb_substr($productName, 0, 1) }}</span></div>
                 @else
                     <div class="hero-image placeholder" role="img" aria-label="{{ t('ui.image_missing') }}"><span>{{ mb_substr($productName, 0, 1) }}</span></div>
@@ -83,7 +83,23 @@
                     @if ($firstCategory !== null)<a class="pd-cat" href="{{ route('categories.show', ['slug' => (string) ($firstCategory['slug'] ?? '')]) }}">{{ $firstCategory['name'] ?? '' }}</a>@endif
                 </div>
             @endif
-            <h1 class="pd-title">{{ $productName }}</h1>
+            <div class="pd-head">
+                <h1 class="pd-title">{{ $productName }}</h1>
+                {{-- Share (DFCOMMERCE): the phone's own share sheet, or the link copied. --}}
+                <button type="button" class="pd-share" data-share data-share-title="{{ $productName }}" data-share-url="{{ route('products.show', ['slug' => (string) ($product['slug'] ?? '')]) }}" data-share-error="{{ t('error.generic') }}" aria-label="{{ t('product.share') }}" title="{{ t('product.share') }}">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                    <span class="pd-share-tip" role="status">{{ t('product.link_copied') }}</span>
+                </button>
+            </div>
+
+            @if (($reviews['count'] ?? 0) > 0)
+                {{-- Rating (DFCOMMERCE): the average, and how many reviews — a link to them. --}}
+                <p class="pd-metarow">
+                    @include('partials.stars', ['rating' => $reviews['average'], 'size' => 14])
+                    <span class="pd-rate">{{ num(number_format($reviews['average'], 1)) }}</span>
+                    <a href="#reviews" class="pd-metalink">{{ t($reviews['count'] === 1 ? 'reviews.count_one' : 'reviews.count', ['n' => num((string) $reviews['count'])]) }}</a>
+                </p>
+            @endif
 
             @if ($selected !== null)
                 <div class="pd-pricebox">
@@ -150,33 +166,46 @@
 
                     <div class="pd-actions">
                         <button class="pd-btn pd-btn-cart" type="submit" id="add" data-add {{ $anyStock ? '' : 'disabled' }}>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
                             {{ t('product.add') }}
                         </button>
                         <button class="pd-btn pd-btn-buy" type="submit" name="buy_now" value="1" data-add {{ $anyStock ? '' : 'disabled' }}>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
                             {{ t('product.buy_now') }}
                         </button>
                     </div>
                 </form>
             @endif
 
-            @if ($offersCod || $offersOnline)
+            @php
+                // Beside the ways to pay: help with this item — the shop's phone, or order tracking.
+                $shopPhone = trim((string) ($site['contact']['phone'] ?? ''));
+                $shopTel = preg_replace('/[^0-9+]/', '', $shopPhone) ?? '';
+            @endphp
+            @php
+                // The DFCOMMERCE trust mark, in the shop's own colour.
+                $authentic = preg_replace('/<\?xml[^>]*>\s*/', '', (string) @file_get_contents(resource_path('svg/trust/authentic.svg')));
+                $authentic = preg_replace('/<svg /', '<svg class="pd-trust-svg" aria-hidden="true" focusable="false" ', $authentic, 1);
+            @endphp
                 <ul class="pd-deliver">
-                    @if ($offersCod)
-                        <li>
-                            <span class="pd-dico" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/></svg></span>
-                            <span class="pd-dtext"><b>{{ t('payment.cod') }}</b><small>{{ t('payment.cod_help') }}</small></span>
-                        </li>
-                    @endif
-                    @if ($offersOnline)
-                        <li>
-                            <span class="pd-dico" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg></span>
-                            <span class="pd-dtext"><b>{{ t('payment.online') }}</b><small>{{ t('payment.online_help') }}</small></span>
-                        </li>
-                    @endif
+                    <li>
+                        <span class="pd-dico pd-dico-mark" aria-hidden="true">{!! $authentic !!}</span>
+                        <span class="pd-dtext"><b>{{ t('product.genuine') }}</b><small>{{ t('product.genuine_sub') }}</small></span>
+                    </li>
+                    <li class="pd-dhelp">
+                        @if ($shopTel !== '')
+                            <a href="tel:{{ $shopTel }}">
+                                <span class="pd-dico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
+                                <span class="pd-dtext"><b>{{ t('product.help_short', ['phone' => num($shopPhone)]) }}</b><small>{{ t('product.help_sub') }}</small></span>
+                                <span class="pd-dgo" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                            </a>
+                        @else
+                            <a href="{{ route('track.form') }}">
+                                <span class="pd-dico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/><circle cx="18.5" cy="15.5" r="2.5"/><path d="M20.27 17.27 22 19"/></svg></span>
+                                <span class="pd-dtext"><b>{{ t('product.track_title') }}</b><small>{{ t('product.track_sub') }}</small></span>
+                                <span class="pd-dgo" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                            </a>
+                        @endif
+                    </li>
                 </ul>
-            @endif
 
             @if (! empty($product['sku']) || $firstCategory !== null || ($brand !== null && ! empty($brand['name'])))
                 <div class="pd-chips">
@@ -189,11 +218,144 @@
     </div>
 </div>
 
-@if ($paras !== [])
-    <section class="pd-card pd-tabs-wrap description" aria-labelledby="desc">
-        <div class="pd-tabs-bar"><h2 id="desc" class="pd-tab">{{ t('product.description') }}</h2></div>
-        <div class="tab-panel pd-prose">
+{{-- Description and customer reviews (DFCOMMERCE): one card, two tabs side by side. --}}
+@php
+    $rv = $reviews ?? ['reviews' => [], 'count' => 0, 'average' => 0, 'stars' => [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0]];
+    $reviewErrors = $errors->getBag('review');
+@endphp
+<section class="pd-card pd-tabs-wrap pd-info-tabs" data-tabs>
+    <div class="pd-tabs-bar" role="tablist">
+        @if ($paras !== [])
+            <a href="#description" id="tab-description" class="pd-tab is-on" role="tab" data-tab="description" aria-controls="description" aria-selected="true">{{ t('product.description') }}</a>
+        @endif
+        <a href="#reviews" id="tab-reviews" class="pd-tab{{ $paras === [] ? ' is-on' : '' }}" role="tab" data-tab="reviews" aria-controls="reviews" aria-selected="{{ $paras === [] ? 'true' : 'false' }}">{{ t('reviews.title') }} <span class="pd-tab-count">{{ num((string) $rv['count']) }}</span></a>
+    </div>
+
+    @if ($paras !== [])
+        <div id="description" class="tab-panel pd-prose" role="tabpanel" aria-labelledby="tab-description" data-panel="description">
             @foreach ($paras as $paragraph)<p>{{ $paragraph }}</p>@endforeach
+        </div>
+    @endif
+
+    <div id="reviews" class="pd-rev-wrap" role="tabpanel" aria-labelledby="tab-reviews" data-panel="reviews"{!! $reviewErrors->any() ? ' data-open' : '' !!}>
+        <div class="pd-rev-summary">
+            <div class="pd-rev-score">
+                <p class="pd-rev-big">{{ num(number_format($rv['average'], 1)) }}</p>
+                <div class="pd-rev-stars">@include('partials.stars', ['rating' => $rv['average'], 'size' => 15])</div>
+                <p class="pd-rev-count">{{ t($rv['count'] === 1 ? 'reviews.count_one' : 'reviews.count', ['n' => num((string) $rv['count'])]) }}</p>
+            </div>
+            <div class="pd-rev-bars">
+                @foreach ($rv['stars'] as $star => $n)
+                    @php $pct = $rv['count'] > 0 ? (int) round($n * 100 / $rv['count']) : 0; @endphp
+                    <div class="pd-rev-bar">
+                        <span class="pd-rev-num">{{ num((string) $star) }}</span>
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="#f59e0b" aria-hidden="true"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>
+                        <div class="pd-rev-track"><div style="width:{{ $pct }}%"></div></div>
+                        <span class="pd-rev-pct">{{ num((string) $pct) }}%</span>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+
+        {{-- Writing a review: only a customer whose delivered order held this product. --}}
+        @if ($canReview ?? false)
+            <form method="post" action="{{ route('reviews.store', ['slug' => (string) ($product['slug'] ?? '')]) }}" class="pd-rev-form" enctype="multipart/form-data" data-once>
+                @csrf
+                <h3 class="pd-rev-form-h">{{ t('reviews.write') }}</h3>
+                <p class="pd-rev-form-sub">{{ t('reviews.write_sub') }}</p>
+                <fieldset class="pd-rate-pick">
+                    <legend class="sr-only">{{ t('reviews.your_rating') }}</legend>
+                    @for ($i = 5; $i >= 1; $i--)
+                        <input type="radio" id="rate-{{ $i }}" name="rating" value="{{ $i }}" @checked((int) old('rating') === $i) required>
+                        <label for="rate-{{ $i }}" title="{{ t('reviews.stars', ['n' => $i]) }}"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span class="sr-only">{{ t('reviews.stars', ['n' => $i]) }}</span></label>
+                    @endfor
+                </fieldset>
+                @if ($reviewErrors->has('rating'))<p class="co-error" role="alert">{{ $reviewErrors->first('rating') }}</p>@endif
+                <div class="auth-field">
+                    <label class="auth-label" for="rev-title">{{ t('reviews.headline') }} <span class="co-opt">{{ t('checkout.optional') }}</span></label>
+                    <input id="rev-title" name="title" class="input" maxlength="120" value="{{ old('title') }}" placeholder="{{ t('reviews.headline_hint') }}">
+                </div>
+                <div class="auth-field">
+                    <label class="auth-label" for="rev-body">{{ t('reviews.body') }}</label>
+                    <textarea id="rev-body" name="body" class="input{{ $reviewErrors->has('body') ? ' is-invalid' : '' }}" rows="3" required minlength="10" maxlength="2000" placeholder="{{ t('reviews.body_hint') }}">{{ old('body') }}</textarea>
+                    @if ($reviewErrors->has('body'))<p class="co-error" role="alert">{{ $reviewErrors->first('body') }}</p>@endif
+                </div>
+                {{-- Up to five photos of 5 MB each; app.js shows them and makes them smaller before sending. --}}
+                <div class="auth-field">
+                    <span class="auth-label">{{ t('reviews.photos.label') }} <span class="co-opt">{{ t('checkout.optional') }}</span></span>
+                    <div class="pd-rev-photo-pick" data-review-photos data-max="5" data-max-bytes="{{ 5 * 1024 * 1024 }}"
+                        data-msg-many="{{ t('reviews.photos.too_many', ['n' => num('5')]) }}" data-msg-big="{{ t('reviews.photos.too_big') }}" data-msg-type="{{ t('reviews.photos.not_image') }}" data-msg-remove="{{ t('reviews.photos.remove') }}">
+                        <div class="pd-rev-thumbs" data-review-thumbs></div>
+                        <label class="pd-rev-add" for="rev-photos">
+                            <span>{{ t('reviews.photos.add') }}</span>
+                        </label>
+                        <input id="rev-photos" type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple class="pd-rev-file">
+                    </div>
+                    <p class="pd-rev-photo-hint">{{ t('reviews.photos.hint') }}</p>
+                    @if ($reviewErrors->has('photos'))<p class="co-error" role="alert">{{ $reviewErrors->first('photos') }}</p>@endif
+                    <p class="co-error" role="alert" data-review-photo-error hidden></p>
+                </div>
+                <button type="submit" class="pd-rev-submit">{{ t('reviews.submit') }}</button>
+            </form>
+        @elseif ($myReview ?? null)
+            <p class="pd-rev-note">{{ t('reviews.posted') }}</p>
+        @endif
+
+        <div class="pd-rev-list">
+            @forelse ($rv['reviews'] as $review)
+                <article class="pd-rev-item">
+                    <div class="pd-rev-head">
+                        <div class="pd-rev-user">
+                            <span class="pd-rev-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($review->author_name, 0, 1)) }}</span>
+                            <div>
+                                <p class="pd-rev-name">{{ $review->author_name }}</p>
+                                <div class="pd-rev-when">@include('partials.stars', ['rating' => $review->rating, 'size' => 12])<span>{{ $review->created_at?->diffForHumans() }}</span></div>
+                            </div>
+                        </div>
+                        <span class="pd-rev-verified">{{ t('reviews.verified') }}</span>
+                    </div>
+                    <div class="pd-rev-content">
+                        <div class="pd-rev-text">
+                            @if ($review->title)<p class="pd-rev-title">{{ $review->title }}</p>@endif
+                            <p class="pd-rev-body">{{ $review->body }}</p>
+                        </div>
+                        @if (! empty($review->photos))
+                            {{-- The customer's photos, on the right; one tap shows them full size. --}}
+                            <div class="pd-rev-photos">
+                                @foreach ($review->photos as $photo)
+                                    <a href="{{ asset($photo) }}" class="pd-rev-photo" data-lightbox target="_blank" rel="noopener">
+                                        <img src="{{ asset($photo) }}" alt="{{ t('reviews.photos.alt', ['name' => $review->author_name]) }}" loading="lazy" decoding="async">
+                                    </a>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                </article>
+            @empty
+                <div class="pd-rev-empty">{{ t('reviews.none') }}</div>
+            @endforelse
+        </div>
+    </div>
+</section>
+
+@if (($related ?? []) !== [])
+    {{-- You may also like: more from the same category. --}}
+    <section class="rail-section pd-related" aria-labelledby="related-title">
+        <div class="rail-head">
+            <div class="rail-title-wrap">
+                <span class="rail-bar" aria-hidden="true"></span>
+                <h2 id="related-title" class="rail-title">{{ t('product.related') }}</h2>
+            </div>
+            @if ($firstCategory !== null)
+                <a href="{{ route('categories.show', ['slug' => (string) ($firstCategory['slug'] ?? '')]) }}" class="see-all">{{ t('home.view_all') }}
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                </a>
+            @endif
+        </div>
+        <div class="grid-products">
+            @foreach ($related as $relatedProduct)
+                @include('partials.product_card', ['product' => $relatedProduct])
+            @endforeach
         </div>
     </section>
 @endif
@@ -205,11 +367,10 @@
             <p class="pd-mob-label">{{ t('catalog.price') }}</p>
             <p class="pd-mob-amt" data-price-mirror>{{ $selected !== null ? money($selected['price'] ?? null) : '' }}</p>
         </div>
-        <button class="pd-btn pd-btn-cart pd-mob-cart" type="submit" form="buy-form" data-add {{ $anyStock ? '' : 'disabled' }} aria-label="{{ t('product.add') }}" title="{{ t('product.add') }}">
+        <button class="pd-btn pd-btn-cart pd-mob-cart" type="submit" form="buy-form" data-add {{ $anyStock ? '' : 'disabled' }} aria-label="{{ t('product.add') }}">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
         </button>
         <button class="pd-btn pd-btn-buy" type="submit" form="buy-form" name="buy_now" value="1" data-add {{ $anyStock ? '' : 'disabled' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
             {{ t('product.buy_now') }}
         </button>
     </div>

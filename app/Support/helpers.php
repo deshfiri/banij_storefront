@@ -163,8 +163,12 @@ if (! function_exists('own_page_or')) {
             $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
             $host = (string) ($parts['host'] ?? '');
 
-            if ($host !== '' && ($host === $appHost || $host === $request->getHost())) {
-                return ($parts['path'] ?? '/').(isset($parts['query']) ? '?'.$parts['query'] : '');
+            $path = (string) ($parts['path'] ?? '/');
+
+            // A path starting `//` or `/\` is read as another site's address
+            // (https://shop//evil.example/ has this shop as its host).
+            if ($host !== '' && ($host === $appHost || $host === $request->getHost()) && str_starts_with($path, '/') && preg_match('#^/[/\\\\]#', $path) !== 1) {
+                return $path.(isset($parts['query']) ? '?'.$parts['query'] : '');
             }
         }
 
