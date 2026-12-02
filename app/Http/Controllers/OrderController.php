@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Services\Orders;
 use App\Support\OrderProgress;
 use App\Support\Tracking;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -90,6 +91,32 @@ class OrderController extends Controller
             'idempotency' => Signature::nonce(),
             'noindex' => true,
         ]);
+    }
+
+    /**
+     * Where an order stands now, for the order page to follow while Banij
+     * confirms a payment. Read fresh from Banij, for a visitor granted the
+     * order; never cached, and nothing but the two states.
+     */
+    public function status(Request $request, string $id): JsonResponse
+    {
+        $this->granted($request, $id);
+
+        try {
+            $order = $this->orders->fetch($id);
+        } catch (ErpException) {
+            return response()->json(['status' => null, 'payment_status' => null], 503)->header('Cache-Control', 'no-store');
+        }
+
+        abort_if($order === null, 404);
+
+        $payment = is_array($order['payment'] ?? null) ? $order['payment'] : [];
+
+        return response()->json([
+            'status' => is_string($order['status'] ?? null) ? $order['status'] : null,
+            // `status` from Banij's payment hub release on; `state` before it.
+            'payment_status' => is_string($payment['status'] ?? null) ? $payment['status'] : (is_string($payment['state'] ?? null) ? $payment['state'] : null),
+        ])->header('Cache-Control', 'no-store');
     }
 
     /**

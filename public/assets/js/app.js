@@ -2991,3 +2991,50 @@
         start();
     });
 })();
+
+/*
+ * Back from the payment page before Banij has confirmed the payment: follow
+ * the order (its status only, from this shop's own server, which asks Banij)
+ * and reload once it moves. Twenty looks, three seconds apart and then slower;
+ * after that the page says it is still being confirmed and stops asking. A
+ * browser return is never taken as the payment: only Banij's answer is.
+ */
+(function () {
+    'use strict';
+
+    var box = document.querySelector('[data-order-poll]');
+    if (!box || !window.fetch) {
+        return;
+    }
+
+    var url = box.getAttribute('data-order-poll');
+    var was = box.getAttribute('data-order-status');
+    var tries = 0;
+    var MAX = 20;
+
+    var next = function () {
+        if (tries >= MAX) {
+            box.textContent = box.getAttribute('data-still') || box.textContent;
+            return;
+        }
+        window.setTimeout(look, tries < 10 ? 3000 : 6000);
+    };
+
+    var look = function () {
+        tries++;
+        window.fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
+            .then(function (response) { return response.ok ? response.json() : null; })
+            .then(function (answer) {
+                if (answer && answer.status && answer.status !== was) {
+                    // Moved on (paid, or the payment ended): the page shows where it stands.
+                    var here = new URL(window.location.href);
+                    here.searchParams.delete('payment');
+                    window.location.replace(here.pathname + here.search);
+                    return;
+                }
+                next();
+            }, next);
+    };
+
+    next();
+})();

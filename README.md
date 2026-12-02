@@ -95,6 +95,15 @@ Google (GTM, server-side GTM, GA4, Google Ads conversions with enhanced conversi
 - Feeds: `/feeds/google.xml` (Merchant Center RSS), `/feeds/meta.xml`, `/feeds/tiktok.csv` (TikTok's columns), one row per variant SKU; only when the shop switched that feed on.
 - With no tag switched on, nothing changes: the page CSP stays `script-src 'self'` and no tracking script loads.
 
+## Online payment (Banij payment hub)
+
+This shop holds no gateway account. For an online order Banij answers with the address to send the
+customer to — a Banij `/pay/…` link when Banij's payment hub is on, a gateway address before that —
+and the shop redirects there (https only). Banij brings the customer back to `/payment/return`, which
+shows the order: while Banij is still confirming the payment the page says so and follows the order
+(`GET /order/{id}/status`, bounded polling) until it moves. A browser coming back is never taken as
+payment; only Banij's own answer is. `payment.*` webhooks are acknowledged as hints.
+
 ## Money and security notes
 
 - Money is a decimal string end to end. Nothing here uses a float for an amount, and nothing sends

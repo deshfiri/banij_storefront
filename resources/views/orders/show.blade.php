@@ -76,7 +76,14 @@
 
 @if ($stale)<p class="flash flash-warning" role="status">{{ t('order.stale') }}</p>@endif
 
-@if ($paymentReturn !== '' && $awaitingPayment)
+@if ($paymentReturn === 'return' && $awaitingPayment)
+    {{-- Back from the gateway, not yet confirmed by Banij: the page follows the order and reloads once it moves. --}}
+    <p class="flash flash-info" role="status" data-order-poll="{{ route('orders.status', ['id' => (string) $local['public_id']]) }}" data-order-status="{{ $status }}" data-still="{{ t('order.payment_still_processing') }}">{{ t('order.payment_processing') }}</p>
+@elseif (in_array($paymentReturn, ['cancel', 'cancelled', 'fail', 'failed'], true) && $awaitingPayment)
+    <p class="flash flash-warning" role="status">{{ t('order.payment_not_completed') }}</p>
+@elseif ($paymentReturn === 'expired')
+    <p class="flash flash-warning" role="status">{{ t('order.payment_link_expired') }}</p>
+@elseif ($paymentReturn !== '' && $awaitingPayment)
     <p class="flash flash-info" role="status">{{ t('order.payment_processing') }}</p>
 @endif
 

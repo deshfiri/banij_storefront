@@ -50,6 +50,7 @@ Route::middleware([LoadStorefront::class, CaptureAttribution::class])->group(fun
     Route::post('/checkout/{token}/place', [CheckoutController::class, 'place'])->name('checkout.place');
 
     Route::get('/order/{id}', [OrderController::class, 'show'])->name('orders.show');
+    Route::get('/order/{id}/status', [OrderController::class, 'status'])->name('orders.status')->middleware('throttle:40,1');
     Route::post('/order/{id}/pay', [OrderController::class, 'pay'])->name('orders.pay');
     Route::post('/order/{id}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
     Route::post('/order/{id}/code', [OrderController::class, 'sendCode'])->name('orders.code');
