@@ -64,3 +64,24 @@ it('shows a paid order cancelled before dispatch as cancelled, not returned', fu
     expect(OrderProgress::for(['status' => 'refund_pending', 'cancelled_at' => gmdate('c'), 'fulfillment_status' => 'processing'])['state'])->toBe('cancelled')
         ->and(OrderProgress::for(['status' => 'refund_pending', 'cancelled_at' => null, 'delivery_status' => 'delivered'])['state'])->toBe('returned');
 });
+
+it('lets the customer say why they are cancelling, and sends Banij only a reason from its list', function () {
+    $this->erp->on('GET /orders/01ORDER', fn () => [200, FakeErp::orderBody(['status' => 'confirmed'])])
+        ->on('POST /orders/01ORDER/cancellation', fn () => [200, FakeErp::orderBody(['status' => 'cancelled'])]);
+
+    expect(storefrontGet($this, '/order/01ORDER', $this->grant)->getContent())
+        ->toContain('name="reason"')
+        ->toContain('Why are you cancelling? (optional)')
+        ->toContain('value="found_better_price"');
+
+    storefrontPost($this, '/order/01ORDER/cancel', ['reason' => 'found_better_price'], $this->grant);
+    storefrontPost($this, '/order/01ORDER/cancel', ['reason' => '<script>'], $this->grant);
+    storefrontPost($this, '/order/01ORDER/cancel', [], $this->grant);
+
+    $bodies = array_map(fn (array $call) => $call['body'] ?? [], $this->erp->calls('POST', '/orders/01ORDER/cancellation'));
+
+    expect($bodies)->toHaveCount(3)
+        ->and($bodies[0])->toBe(['reason' => 'found_better_price'])
+        ->and($bodies[1])->toBe([])
+        ->and($bodies[2])->toBe([]);
+});

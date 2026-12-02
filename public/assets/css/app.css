@@ -2086,3 +2086,8 @@ html.lb-open{overflow:hidden}
   .hero-dot[aria-current="true"]{width:20px}
 }
 @media(prefers-reduced-motion:reduce){.hero-slide,.hero-dot{transition:none}}
+
+/* order page: the optional "why are you cancelling?" beside each cancel button */
+.cancel-reason{display:block;margin:0 0 8px}
+.cancel-reason select{width:100%;max-width:320px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;font-size:13px;color:var(--ink-2,inherit)}
+form .cancel-reason+.btn,form .cancel-reason+.op-cancel{margin-top:2px}

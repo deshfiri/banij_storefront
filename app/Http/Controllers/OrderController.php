@@ -25,6 +25,9 @@ use Illuminate\View\View;
  */
 class OrderController extends Controller
 {
+    /** Why a customer may say they are cancelling: Banij's own list (StorefrontCancellationReason). */
+    public const CANCEL_REASONS = ['changed_mind', 'ordered_by_mistake', 'found_better_price', 'delivery_too_slow', 'wrong_item_or_size', 'payment_problem', 'other'];
+
     public function __construct(private readonly Orders $orders, private readonly Client $erp) {}
 
     /**
@@ -167,7 +170,10 @@ class OrderController extends Controller
         }
 
         try {
-            $answer = $this->erp->post('/orders/'.rawurlencode($id).'/cancellation', [], Signature::nonce());
+            // Why, when the customer said (Banij keeps it with the cancellation); never anything else.
+            $reason = request_string($request, 'reason');
+            $body = in_array($reason, self::CANCEL_REASONS, true) ? ['reason' => $reason] : [];
+            $answer = $this->erp->post('/orders/'.rawurlencode($id).'/cancellation', $body, Signature::nonce());
             // A paid order is cancelled into a refund; anything else is simply cancelled.
             $refund = ($answer['status'] ?? null) === 'refund_pending';
             $this->orders->noteStatus($id, $refund ? 'refund_pending' : 'cancelled');

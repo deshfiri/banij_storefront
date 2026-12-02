@@ -61,6 +61,7 @@
             <p class="op-hint">{{ t('order.cancel_until') }}</p>
             <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">
                 @csrf
+                @include('partials.cancel-reason')
                 <button class="op-cancel" type="submit">
                     {{ t('order.cancel') }}
                 </button>
@@ -96,7 +97,7 @@
         @endif
         <div class="actions">
             <form action="{{ route('orders.pay', $routeParams) }}" method="post">@csrf<button class="btn" type="submit">{{ t('order.pay_now') }}</button></form>
-            <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">@csrf<button class="btn btn-quiet" type="submit">{{ t('order.cancel') }}</button></form>
+            <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">@csrf @include('partials.cancel-reason')<button class="btn btn-quiet" type="submit">{{ t('order.cancel') }}</button></form>
         </div>
     </section>
 @endif
@@ -118,7 +119,7 @@
 
         <div class="actions">
             <form action="{{ route('orders.code', $routeParams) }}" method="post">@csrf<button class="btn btn-quiet" type="submit">{{ t('order.send_code') }}</button></form>
-            <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">@csrf<button class="btn btn-quiet" type="submit">{{ t('order.cancel') }}</button></form>
+            <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">@csrf @include('partials.cancel-reason')<button class="btn btn-quiet" type="submit">{{ t('order.cancel') }}</button></form>
         </div>
     </section>
 @endif
