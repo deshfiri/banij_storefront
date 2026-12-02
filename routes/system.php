@@ -11,5 +11,9 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('/health', [SystemController::class, 'health'])->name('health');
-Route::get('/migrate', [SystemController::class, 'migrate'])->name('migrate');
+Route::get('/migrate', [SystemController::class, 'migrate'])->name('migrate')->middleware('throttle:5,1');
+// Where Banij sends its webhooks: /webhooks/banij-api. The two earlier
+// addresses keep answering, so a store connected under either never misses one.
+Route::post('/webhooks/banij-api', WebhookController::class)->name('webhooks.banij');
+Route::post('/webhook/banij-api', WebhookController::class)->name('webhooks.banij-previous');
 Route::post('/webhooks/feriwala', WebhookController::class)->name('webhooks.feriwala');

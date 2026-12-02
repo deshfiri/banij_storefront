@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Customer;
 use App\Services\Site;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -49,6 +50,11 @@ class CheckoutDetailsRequest extends FormRequest
             $clean[$field] = mb_substr(trim(is_scalar($value) ? (string) $value : ''), 0, $max);
         }
 
+        // The area list fills the town in; a district alone stands for it.
+        if ($clean['city'] === '' && $clean['district'] !== '') {
+            $clean['city'] = $clean['district'];
+        }
+
         // Only an online payment goes through a gateway; the one chosen must be
         // one the ERP offered, and a lone gateway needs no choosing.
         if ($clean['payment_method'] !== 'online' || $this->gateways === []) {
@@ -67,11 +73,8 @@ class CheckoutDetailsRequest extends FormRequest
     {
         return [
             'name' => ['required', $this->check(fn (string $v): bool => mb_strlen($v) >= 2, 'checkout.error.name')],
-            'phone' => ['required', $this->check(function (string $v): bool {
-                $digits = preg_replace('/\D/', '', $v) ?? '';
-
-                return preg_match('/^[0-9+\-\s()]+$/', $v) === 1 && strlen($digits) >= 10 && strlen($digits) <= 15;
-            }, 'checkout.error.phone')],
+            // A real Bangladeshi mobile (01XXXXXXXXX, however it was typed).
+            'phone' => ['required', $this->check(fn (string $v): bool => Customer::normaliseMobile($v) !== '', 'checkout.error.phone')],
             'email' => ['nullable', $this->check(fn (string $v): bool => filter_var($v, FILTER_VALIDATE_EMAIL) !== false, 'checkout.error.email')],
             'line1' => ['required'],
             'line2' => ['nullable'],

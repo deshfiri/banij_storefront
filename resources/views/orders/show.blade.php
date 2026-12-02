@@ -15,7 +15,6 @@
     $items = array_values(array_filter((array) ($order['items'] ?? []), 'is_array'));
     $timeline = array_values(array_filter((array) ($order['timeline'] ?? []), 'is_array'));
     $confirmation = is_array($order['confirmation'] ?? null) ? $order['confirmation'] : null;
-    $returnable = is_array($order['returnable'] ?? null) ? $order['returnable'] : [];
     $returns = array_values(array_filter((array) ($order['returns'] ?? []), 'is_array'));
     $reservation = is_array($order['stock_reservation'] ?? null) ? $order['stock_reservation'] : null;
 
@@ -29,9 +28,63 @@
     <p class="status status-{{ preg_replace('/[^a-z_]/', '', $status) ?? '' }}">{{ $statusLabel }}</p>
 </header>
 
+@php $progress = \App\Support\OrderProgress::for($order); @endphp
+{{-- Order progress: the eleven steps, the ones done ticked and the current one marked. --}}
+<section class="op-track op-{{ $progress['state'] }}" aria-labelledby="op-title">
+    <div class="op-head">
+        <h2 id="op-title" class="op-title">{{ t('progress.title') }}</h2>
+        <span class="op-now">{{ t('progress.'.$progress['steps'][$progress['current']]) }}</span>
+    </div>
+    @if (in_array($progress['state'], ['cancelled', 'on_hold', 'failed', 'returned'], true))
+        <p class="op-alert op-alert-{{ $progress['state'] }}" role="status">{{ t('progress.state.'.$progress['state']) }}</p>
+    @endif
+    <ol class="op-steps" data-op-steps>
+        @foreach ($progress['steps'] as $index => $step)
+            @php $phase = $index < $progress['current'] || $progress['state'] === 'done' ? 'done' : ($index === $progress['current'] ? 'now' : 'todo'); @endphp
+            <li class="op-step is-{{ $phase }}"@if ($phase === 'now') aria-current="step"@endif>
+                <span class="op-dot" aria-hidden="true">
+                    @if ($phase === 'done')
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    @else
+                        {{ num((string) ($index + 1)) }}
+                    @endif
+                </span>
+                <span class="op-label">{{ t('progress.'.$step) }}</span>
+            </li>
+        @endforeach
+    </ol>
+
+    {{-- Cancelling: open until the order is dispatched (pay / code screens below carry their own). --}}
+    @php $dispatchedStep = array_search('dispatched', $progress['steps'], true); @endphp
+    @if ($progress['state'] === 'active' && $progress['current'] < $dispatchedStep && ! $awaitingPayment && ! $awaitingCode)
+        <div class="op-foot">
+            <p class="op-hint">{{ t('order.cancel_until') }}</p>
+            <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">
+                @csrf
+                @include('partials.cancel-reason')
+                <button class="op-cancel" type="submit">
+                    {{ t('order.cancel') }}
+                </button>
+            </form>
+        </div>
+    @elseif ($progress['state'] === 'active' && $progress['current'] >= $dispatchedStep)
+        <div class="op-foot"><p class="op-hint">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            {{ t('order.cancel_locked') }}
+        </p></div>
+    @endif
+</section>
+
 @if ($stale)<p class="flash flash-warning" role="status">{{ t('order.stale') }}</p>@endif
 
-@if ($paymentReturn !== '' && $awaitingPayment)
+@if ($paymentReturn === 'return' && $awaitingPayment)
+    {{-- Back from the gateway, not yet confirmed by Banij: the page follows the order and reloads once it moves. --}}
+    <p class="flash flash-info" role="status" data-order-poll="{{ route('orders.status', ['id' => (string) $local['public_id']]) }}" data-order-status="{{ $status }}" data-still="{{ t('order.payment_still_processing') }}">{{ t('order.payment_processing') }}</p>
+@elseif (in_array($paymentReturn, ['cancel', 'cancelled', 'fail', 'failed'], true) && $awaitingPayment)
+    <p class="flash flash-warning" role="status">{{ t('order.payment_not_completed') }}</p>
+@elseif ($paymentReturn === 'expired')
+    <p class="flash flash-warning" role="status">{{ t('order.payment_link_expired') }}</p>
+@elseif ($paymentReturn !== '' && $awaitingPayment)
     <p class="flash flash-info" role="status">{{ t('order.payment_processing') }}</p>
 @endif
 
@@ -44,7 +97,7 @@
         @endif
         <div class="actions">
             <form action="{{ route('orders.pay', $routeParams) }}" method="post">@csrf<button class="btn" type="submit">{{ t('order.pay_now') }}</button></form>
-            <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">@csrf<button class="btn btn-quiet" type="submit">{{ t('order.cancel') }}</button></form>
+            <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">@csrf @include('partials.cancel-reason')<button class="btn btn-quiet" type="submit">{{ t('order.cancel') }}</button></form>
         </div>
     </section>
 @endif
@@ -66,13 +119,21 @@
 
         <div class="actions">
             <form action="{{ route('orders.code', $routeParams) }}" method="post">@csrf<button class="btn btn-quiet" type="submit">{{ t('order.send_code') }}</button></form>
-            <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">@csrf<button class="btn btn-quiet" type="submit">{{ t('order.cancel') }}</button></form>
+            <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">@csrf @include('partials.cancel-reason')<button class="btn btn-quiet" type="submit">{{ t('order.cancel') }}</button></form>
         </div>
     </section>
 @endif
 
 <div class="co-grid">
     <div>
+        @php
+            // A delivered order of the signed-in customer: each item can be reviewed on its product page.
+            $reviewLinks = [];
+            $viewer = auth()->user();
+            if ($viewer && in_array($status, \App\Services\Reviews::DELIVERED, true) && (int) ($local['customer_id'] ?? 0) === (int) $viewer->getAuthIdentifier()) {
+                $reviewLinks = app(\App\Services\Reviews::class)->slugsFor($local);
+            }
+        @endphp
         @if ($items !== [])
             <section class="panel" aria-labelledby="items">
                 <h2 id="items">{{ t('review.items') }}</h2>
@@ -84,7 +145,15 @@
                                 @if (! empty($item['variant']))<p class="muted small">{{ $item['variant'] }}</p>@endif
                                 <p class="muted small">{{ t('review.qty', ['n' => num((int) ($item['quantity'] ?? 0))]) }}{{ is_array($item['unit_price'] ?? null) ? ' × '.money($item['unit_price']) : '' }}</p>
                             </div>
-                            <div class="line-total">@if (is_array($item['line_total'] ?? null)){{ money($item['line_total']) }}@endif</div>
+                            <div class="line-total">
+                                @if (is_array($item['line_total'] ?? null)){{ money($item['line_total']) }}@endif
+                                @if (isset($reviewLinks[(string) ($item['sku'] ?? '')]))
+                                    <a class="line-review" href="{{ route('products.show', ['slug' => $reviewLinks[(string) $item['sku']]]) }}#reviews">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                                        {{ t('reviews.rate_item') }}
+                                    </a>
+                                @endif
+                            </div>
                         </li>
                     @endforeach
                 </ul>
@@ -121,13 +190,6 @@
             </section>
         @endif
 
-        @if ($returnable['eligible'] ?? false)
-            <section class="panel">
-                <h2>{{ t('return.title') }}</h2>
-                @if (! empty($returnable['window_closes_at']))<p class="muted small">{{ t('return.until', ['date' => gmdate('j M Y', (int) strtotime((string) $returnable['window_closes_at']))]) }}</p>@endif
-                <a class="btn btn-quiet" href="{{ route('orders.return', $routeParams) }}">{{ t('return.start') }}</a>
-            </section>
-        @endif
     </div>
 
     <aside class="summary-box" aria-labelledby="sum">

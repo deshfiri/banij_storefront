@@ -58,6 +58,7 @@ final class Orders
             'grand_total' => (string) ($total['amount'] ?? '0'),
             'currency' => (string) ($total['currency'] ?? 'BDT'),
             'placed_at' => self::timestamp($order['placed_at'] ?? null),
+            'customer_id' => isset($customer['account']) && is_numeric($customer['account']) ? (int) $customer['account'] : null,
         ]);
     }
 

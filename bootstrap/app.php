@@ -4,6 +4,7 @@ use App\Erp\ErpException;
 use App\Http\Middleware\LoadStorefront;
 use App\Http\Middleware\SecurityHeaders;
 use App\Services\Basket;
+use App\Support\Tracking;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -27,7 +28,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // Plain cookies, as the plain-PHP storefront set them: a basket and a language
         // chosen before the upgrade keep working. Neither holds anything but a random
         // token or a language code.
-        $middleware->encryptCookies(except: [Basket::COOKIE, LoadStorefront::LOCALE_COOKIE]);
+        $middleware->encryptCookies(except: [Basket::COOKIE, LoadStorefront::LOCALE_COOKIE, Tracking::CONSENT_COOKIE]);
+
+        // Customer accounts: a visitor who is not signed in goes to sign in (and comes
+        // back after); one who is, skips the sign-in and sign-up pages.
+        $middleware->redirectGuestsTo(fn () => route('login'));
+        $middleware->redirectUsersTo(fn () => route('account.orders'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontReport(ErpException::class);

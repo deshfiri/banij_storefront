@@ -21,6 +21,19 @@ return [
         'categories' => (int) env('CACHE_TTL_CATEGORIES', 600),
     ],
 
+    // The shop's social pages, shown as icons in the footer. Leave one empty to hide it.
+    // WhatsApp may be a number (01XXXXXXXXX) or a wa.me link.
+    'social' => [
+        'facebook' => env('SOCIAL_FACEBOOK') ?: null,
+        'instagram' => env('SOCIAL_INSTAGRAM') ?: null,
+        'youtube' => env('SOCIAL_YOUTUBE') ?: null,
+        'tiktok' => env('SOCIAL_TIKTOK') ?: null,
+        'x' => env('SOCIAL_X') ?: null,
+        'linkedin' => env('SOCIAL_LINKEDIN') ?: null,
+        'whatsapp' => env('SOCIAL_WHATSAPP') ?: null,
+        'messenger' => env('SOCIAL_MESSENGER') ?: null,
+    ],
+
     // For hosting with no shell: GET /migrate?token=… runs the migrations.
     'migrate_token' => env('MIGRATE_TOKEN') ?: null,
 

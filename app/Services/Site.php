@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Erp\Client;
 use App\Erp\ErpException;
+use App\Support\Tracking;
 use RuntimeException;
 
 /**
@@ -70,7 +71,17 @@ final class Site
                 'banner_link' => self::bannerLink($branding['banner_link_url'] ?? null),
                 'tagline' => is_string($branding['tagline'] ?? null) ? $branding['tagline'] : null,
                 'about' => is_string($branding['about'] ?? null) ? $branding['about'] : null,
+                'favicon_url' => is_string($branding['favicon_url'] ?? null) ? $branding['favicon_url'] : null,
+                // The home page slider, managed in Banij (in order); empty: the single banner.
+                'slides' => self::slides($branding['slides'] ?? null),
             ],
+            // The About text, and the policy pages Banij keeps for every website ({en, bn});
+            // null shows the storefront's standard text.
+            'pages' => self::pages($site['pages'] ?? null, $branding['about'] ?? null),
+            // The public side of the shop's marketing tracking (ids, switches), kept in Banij.
+            'tracking' => Tracking::normalise($site['tracking'] ?? null),
+            // Links to the shop's social media, kept in Banij: network => address.
+            'social' => array_filter(is_array($site['social'] ?? null) ? $site['social'] : [], 'is_string'),
             'contact' => [
                 'email' => is_string($contact['email'] ?? null) ? $contact['email'] : null,
                 'phone' => is_string($contact['phone'] ?? null) ? $contact['phone'] : null,
@@ -91,6 +102,91 @@ final class Site
             // what the ERP said: when it is silent (an older ERP) the code is asked for.
             'sms_verification_required' => (bool) ($checkout['sms_verification_required'] ?? true),
         ];
+    }
+
+    /**
+     * The home page slides, in the order Banij keeps them: each with its image,
+     * an optional phone-sized image, an optional link (vetted like the banner's)
+     * and its alt text. A slide without a usable image is left out; ten at most.
+     *
+     * @return list<array{image: string, mobile_image: string|null, link: array{url: string, external: bool}|null, alt: string}>
+     */
+    public static function slides(mixed $value): array
+    {
+        $slides = [];
+
+        foreach (is_array($value) ? $value : [] as $slide) {
+            if (! is_array($slide)) {
+                continue;
+            }
+
+            $image = self::imageUrl($slide['image_url'] ?? null);
+
+            if ($image === null) {
+                continue;
+            }
+
+            $slides[] = [
+                'image' => $image,
+                'mobile_image' => self::imageUrl($slide['mobile_image_url'] ?? null),
+                'link' => self::bannerLink($slide['link_url'] ?? null),
+                'alt' => is_string($slide['title'] ?? null) ? mb_substr(trim($slide['title']), 0, 160) : '',
+            ];
+
+            if (count($slides) === 10) {
+                break;
+            }
+        }
+
+        return $slides;
+    }
+
+    /** An image address safe for an `src`: https, or http on a developer machine. */
+    private static function imageUrl(mixed $value): ?string
+    {
+        if (! is_string($value) || $value === '' || strlen($value) > 2048) {
+            return null;
+        }
+
+        $scheme = strtolower((string) parse_url($value, PHP_URL_SCHEME));
+
+        return $scheme === 'https' || $scheme === 'http' ? $value : null;
+    }
+
+    /**
+     * The About text, and the policy pages Banij keeps once for every website:
+     * each page as `{en, bn}` rich text (HTML, cleaned again where it is shown),
+     * null where the storefront shows its own standard wording.
+     *
+     * @return array{about: ?string, privacy_policy: array{en: ?string, bn: ?string}, terms_of_service: array{en: ?string, bn: ?string}, delivery_return_policy: array{en: ?string, bn: ?string}}
+     */
+    public static function pages(mixed $value, mixed $about): array
+    {
+        $pages = is_array($value) ? $value : [];
+        $text = static fn (mixed $page): ?string => is_string($page) && trim($page) !== '' ? $page : null;
+        $both = static fn (mixed $page): array => is_array($page)
+            ? ['en' => $text($page['en'] ?? null), 'bn' => $text($page['bn'] ?? null)]
+            : ['en' => $text($page), 'bn' => null];
+
+        return [
+            'about' => $text($pages['about'] ?? $about),
+            'privacy_policy' => $both($pages['privacy_policy'] ?? null),
+            'terms_of_service' => $both($pages['terms_of_service'] ?? null),
+            'delivery_return_policy' => $both($pages['delivery_return_policy'] ?? null),
+        ];
+    }
+
+    /**
+     * A policy page's wording in the visitor's language, else in the other one
+     * (Banij's text is the policy), else null for the standard wording.
+     *
+     * @param  array<string, mixed>  $site
+     */
+    public static function policy(array $site, string $page, string $locale): ?string
+    {
+        $texts = is_array($site['pages'][$page] ?? null) ? $site['pages'][$page] : [];
+
+        return $texts[$locale] ?? $texts[$locale === 'bn' ? 'en' : 'bn'] ?? null;
     }
 
     /**

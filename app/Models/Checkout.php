@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property int $id
  * @property string $token
+ * @property int|null $cart_id
  * @property string|null $reference
  * @property string $idempotency_key
  * @property string $status
@@ -37,6 +38,7 @@ class Checkout extends Model
     protected function casts(): array
     {
         return [
+            'cart_id' => 'integer',
             'customer_json' => 'array',
             'shipping_json' => 'array',
             'billing_json' => 'array',

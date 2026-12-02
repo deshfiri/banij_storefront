@@ -1,43 +1,38 @@
 <?php
 
+use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\SystemController;
+use App\Http\Controllers\TrackingController;
+use App\Http\Middleware\CaptureAttribution;
 use App\Http\Middleware\LoadStorefront;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
-
-Route::get('/cc/{token}', function ($token) {
-
-    if (
-        !hash_equals((string) config('services.cc_token'), $token)
-        || !config('services.cc_token')
-    ) {
-        abort(403, 'Unauthorized');
-    }
-
-    Artisan::call('optimize:clear');
-    Artisan::call('key:generate', ['--force' => true]);
-    Artisan::call('migrate', ['--force' => true]);
-    Artisan::call('storage:link');
-
-    return 'All commands executed successfully!';
-
-});
+// The deploy hook (clear caches, migrate, link storage) for hosts with no shell.
+// Off unless CC_TOKEN is set; it never replaces an APP_KEY that is already there.
+Route::get('/cc/{token}', [SystemController::class, 'deploy'])->name('deploy')->middleware('throttle:5,1');
 
 // Choosing a language needs nothing from the shop, so it works even while the shop is
 // closed, under maintenance or unreachable (those pages carry the switch too).
 Route::post('/locale', [SystemController::class, 'locale'])->name('locale.update');
 
 // Everything a customer sees: session, CSRF and the shop's own status come first.
-Route::middleware(LoadStorefront::class)->group(function (): void {
+Route::middleware([LoadStorefront::class, CaptureAttribution::class])->group(function (): void {
+    // Marketing tracking: browser events relayed to Banij (Meta CAPI, TikTok Events
+    // API), and the product feeds Google, Meta and TikTok fetch on a schedule.
+    Route::post('/tracking/events', [TrackingController::class, 'relay'])->name('tracking.relay')->middleware('throttle:120,1');
+    Route::get('/feeds/{platform}', [TrackingController::class, 'feed'])->name('tracking.feed')->middleware('throttle:30,1');
+
     Route::get('/', [CatalogController::class, 'home'])->name('home');
     Route::get('/products', [CatalogController::class, 'listing'])->name('products.index');
     Route::get('/category/{slug}', [CatalogController::class, 'listing'])->name('categories.show');
     Route::get('/search', [CatalogController::class, 'listing'])->name('search');
+    Route::get('/search/suggest', [CatalogController::class, 'suggest'])->name('search.suggest')->middleware('throttle:90,1');
     Route::get('/product/{slug}', [CatalogController::class, 'show'])->name('products.show');
 
     Route::get('/cart', [CartController::class, 'show'])->name('cart.show');
@@ -45,14 +40,17 @@ Route::middleware(LoadStorefront::class)->group(function (): void {
     Route::post('/cart/update', [CartController::class, 'update'])->name('cart.update');
     Route::post('/cart/quantity', [CartController::class, 'quantity'])->name('cart.quantity');
     Route::post('/cart/remove', [CartController::class, 'remove'])->name('cart.remove');
+    Route::post('/cart/clear', [CartController::class, 'clear'])->name('cart.clear');
+    Route::get('/cart/drawer', [CartController::class, 'drawer'])->name('cart.drawer');
 
     Route::get('/checkout', [CheckoutController::class, 'form'])->name('checkout.form');
     Route::post('/checkout', [CheckoutController::class, 'submit'])->name('checkout.submit');
     Route::post('/checkout/quote', [CheckoutController::class, 'quote'])->name('checkout.quote');
-    Route::get('/checkout/{token}', [CheckoutController::class, 'review'])->name('checkout.review');
+    Route::get('/checkout/{token}', [CheckoutController::class, 'resume'])->name('checkout.resume');
     Route::post('/checkout/{token}/place', [CheckoutController::class, 'place'])->name('checkout.place');
 
     Route::get('/order/{id}', [OrderController::class, 'show'])->name('orders.show');
+    Route::get('/order/{id}/status', [OrderController::class, 'status'])->name('orders.status')->middleware('throttle:40,1');
     Route::post('/order/{id}/pay', [OrderController::class, 'pay'])->name('orders.pay');
     Route::post('/order/{id}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
     Route::post('/order/{id}/code', [OrderController::class, 'sendCode'])->name('orders.code');
@@ -63,11 +61,50 @@ Route::middleware(LoadStorefront::class)->group(function (): void {
     Route::get('/track', [OrderController::class, 'trackForm'])->name('track.form');
     Route::post('/track', [OrderController::class, 'trackSubmit'])->name('track.submit');
 
+    // Customer accounts: sign in / sign up / a forgotten password, for visitors not signed in.
+    Route::middleware('guest')->group(function (): void {
+        Route::get('/login', [AuthController::class, 'loginForm'])->name('login');
+        Route::post('/login', [AuthController::class, 'login'])->name('login.submit')->middleware('throttle:10,1');
+        Route::get('/register', [AuthController::class, 'registerForm'])->name('register');
+        Route::post('/register', [AuthController::class, 'register'])->name('register.submit')->middleware('throttle:10,1');
+        Route::get('/forgot-password', [AuthController::class, 'forgotForm'])->name('password.request');
+        Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->name('password.email')->middleware('throttle:5,1');
+        Route::get('/reset-password/{token}', [AuthController::class, 'resetForm'])->name('password.reset');
+        Route::post('/reset-password', [AuthController::class, 'reset'])->name('password.update')->middleware('throttle:10,1');
+    });
+
+    // A signed-in customer's own pages.
+    Route::middleware('auth')->group(function (): void {
+        Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+        Route::redirect('/account', '/account/orders')->name('account');
+        Route::get('/account/orders', [AccountController::class, 'orders'])->name('account.orders');
+        Route::post('/account/orders/add', [AccountController::class, 'claim'])->name('account.orders.claim')->middleware('throttle:10,1');
+        Route::get('/account/orders/{id}', [AccountController::class, 'order'])->name('account.orders.show');
+
+        Route::get('/account/addresses', [AccountController::class, 'addresses'])->name('account.addresses');
+        Route::get('/account/addresses/new', [AccountController::class, 'addressForm'])->name('account.addresses.create');
+        Route::post('/account/addresses', [AccountController::class, 'saveAddress'])->name('account.addresses.store');
+        Route::get('/account/addresses/{address}/edit', [AccountController::class, 'addressForm'])->name('account.addresses.edit')->whereNumber('address');
+        Route::post('/account/addresses/{address}', [AccountController::class, 'saveAddress'])->name('account.addresses.update')->whereNumber('address');
+        Route::post('/account/addresses/{address}/default', [AccountController::class, 'makeDefault'])->name('account.addresses.default')->whereNumber('address');
+        Route::post('/account/addresses/{address}/delete', [AccountController::class, 'deleteAddress'])->name('account.addresses.delete')->whereNumber('address');
+
+        Route::post('/product/{slug}/reviews', [ReviewController::class, 'store'])->name('reviews.store')->middleware('throttle:10,1');
+        Route::get('/account/settings', [AccountController::class, 'settings'])->name('account.settings');
+        Route::post('/account/settings/profile', [AccountController::class, 'updateProfile'])->name('account.profile.update');
+        Route::post('/account/settings/password', [AccountController::class, 'updatePassword'])->name('account.password.update');
+    });
+
     Route::get('/api/areas', [SystemController::class, 'areas'])->name('areas');
     Route::get('/about', [SystemController::class, 'about'])->name('about');
     Route::get('/contact', [SystemController::class, 'contact'])->name('contact');
+    Route::post('/contact', [SystemController::class, 'contactSend'])->name('contact.send')->middleware('throttle:5,10');
+    Route::get('/privacy-policy', [SystemController::class, 'policy'])->defaults('policy', 'privacy')->name('policy.privacy');
+    Route::get('/terms-of-service', [SystemController::class, 'policy'])->defaults('policy', 'terms')->name('policy.terms');
+    Route::get('/delivery-return-policy', [SystemController::class, 'policy'])->defaults('policy', 'delivery')->name('policy.delivery');
     Route::get('/robots.txt', [SystemController::class, 'robots'])->name('robots');
 
     // An unknown address is a 404 that still wears the shop's layout.
-    Route::fallback(fn() => abort(404));
+    Route::fallback(fn () => abort(404));
 });

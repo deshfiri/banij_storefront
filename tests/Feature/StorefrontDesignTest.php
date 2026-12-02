@@ -17,7 +17,7 @@ it('draws the home page from what the ERP sends', function () {
         ->toContain('/category/panjabi')
         ->toContain('hello@shop.test')
         ->toContain('01700000000')
-        ->toContain('Cash on delivery');
+        ->toContain('assets/img/pay-with.webp');   // the footer's payment badges
 });
 
 it('keeps nothing from the design that it was drawn on', function () {
@@ -48,6 +48,24 @@ it('takes the categories from the products when the ERP lists none of its own', 
         ->toContain('Gadgets');
 });
 
+it('shows related products in complete pairs up to six', function (int $available, int $shown) {
+    $products = [FakeErp::productBody('cotton-panjabi')];
+    for ($i = 1; $i <= $available; $i++) {
+        $products[] = FakeErp::productBody('related-'.$i, 'RELATED-'.$i);
+    }
+    FakeErp::shop($products);
+
+    $expected = array_slice(array_column($products, 'slug'), 1, $shown);
+    $response = $this->get('/product/cotton-panjabi')->assertOk()
+        ->assertViewHas('related', fn (array $related) => array_column($related, 'slug') === $expected);
+
+    if ($shown === 0) {
+        $response->assertDontSee('id="related-title"', false);
+    } else {
+        $response->assertSee('id="related-title"', false);
+    }
+})->with([[1, 0], [3, 2], [5, 4], [8, 6]]);
+
 it('lets a short category list stay put', function () {
     FakeErp::shop([FakeErp::productBody('cotton-panjabi')])
         ->on('GET /categories', fn () => [200, ['data' => storefrontCategories(3), 'meta' => ['has_more' => false, 'next_cursor' => null]]]);
@@ -68,6 +86,21 @@ it('loops a long category list', function () {
     expect(substr_count($html, 'class="category-marquee__group"'))->toBe(2);
 });
 
+it('shows up to twelve categories in the home grid and ten in the category menu', function () {
+    FakeErp::shop()->on('GET /categories', fn () => [200, [
+        'data' => storefrontCategories(15),
+        'meta' => ['has_more' => false, 'next_cursor' => null],
+    ]]);
+
+    $html = $this->get('/')->assertOk()->getContent();
+    $section = str($html)->after('aria-labelledby="shop-by-category-title"')->before('</section>')->toString();
+    $menu = str($html)->after('class="category-navigation cat-nav-wrap"')->before('</nav>')->toString();
+
+    expect(substr_count($section, 'class="cat-tile"'))->toBe(12);
+    expect($section)->toContain('/category/category-12')->not->toContain('/category/category-13');
+    expect($menu)->toContain('/category/category-10')->not->toContain('/category/category-11');
+});
+
 it('shows a message queued for the visitor', function () {
     FakeErp::shop();
 
@@ -75,6 +108,20 @@ it('shows a message queued for the visitor', function () {
         ->assertOk()
         ->assertSee('flash flash-success', false)
         ->assertSee('Added to your cart.');
+});
+
+it('shows existing return history without offering to start a return from the order page', function () {
+    FakeErp::shop()->on('GET /orders/01ORDER', fn () => [200, FakeErp::orderBody([
+        'status' => 'delivered',
+        'returnable' => ['eligible' => true],
+        'returns' => [['status' => 'pending']],
+    ])]);
+    $order = storefrontRememberedOrder();
+
+    storefrontGet($this, '/order/01ORDER', ['orders' => [$order->public_id => $order->access_token]])
+        ->assertOk()
+        ->assertSee('Your returns')
+        ->assertDontSee('Start a return');
 });
 
 it('does not take Laravel\'s own flash data for a visitor message', function () {

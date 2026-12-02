@@ -7,6 +7,9 @@ use App\Erp\ErpException;
 use App\Erp\Signature;
 use App\Models\Order;
 use App\Services\Orders;
+use App\Support\OrderProgress;
+use App\Support\Tracking;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -22,6 +25,9 @@ use Illuminate\View\View;
  */
 class OrderController extends Controller
 {
+    /** Why a customer may say they are cancelling: Banij's own list (StorefrontCancellationReason). */
+    public const CANCEL_REASONS = ['changed_mind', 'ordered_by_mistake', 'found_better_price', 'delivery_too_slow', 'wrong_item_or_size', 'payment_problem', 'other'];
+
     public function __construct(private readonly Orders $orders, private readonly Client $erp) {}
 
     /**
@@ -70,6 +76,15 @@ class OrderController extends Controller
             'placed_at' => str_replace(' ', 'T', (string) $local->placed_at).'+00:00',
         ];
 
+        // Back from the payment page and paid: the purchase, for the shop's tags.
+        if (! $stale && request_string($request, 'payment') !== '') {
+            $tracking = app(Tracking::class);
+
+            foreach ($tracking->orderEvents($order, 'paid') as $event) {
+                $tracking->push($event['event'], $event);
+            }
+        }
+
         return view('orders.show', [
             'title' => t('order.title', ['ref' => (string) ($order['reference'] ?? '')]),
             'order' => $order,
@@ -79,6 +94,32 @@ class OrderController extends Controller
             'idempotency' => Signature::nonce(),
             'noindex' => true,
         ]);
+    }
+
+    /**
+     * Where an order stands now, for the order page to follow while Banij
+     * confirms a payment. Read fresh from Banij, for a visitor granted the
+     * order; never cached, and nothing but the two states.
+     */
+    public function status(Request $request, string $id): JsonResponse
+    {
+        $this->granted($request, $id);
+
+        try {
+            $order = $this->orders->fetch($id);
+        } catch (ErpException) {
+            return response()->json(['status' => null, 'payment_status' => null], 503)->header('Cache-Control', 'no-store');
+        }
+
+        abort_if($order === null, 404);
+
+        $payment = is_array($order['payment'] ?? null) ? $order['payment'] : [];
+
+        return response()->json([
+            'status' => is_string($order['status'] ?? null) ? $order['status'] : null,
+            // `status` from Banij's payment hub release on; `state` before it.
+            'payment_status' => is_string($payment['status'] ?? null) ? $payment['status'] : (is_string($payment['state'] ?? null) ? $payment['state'] : null),
+        ])->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -111,11 +152,35 @@ class OrderController extends Controller
     {
         $local = $this->granted($request, $id);
 
+        // Once dispatched it is on its way: not cancelled from here, whatever the page showed.
         try {
-            $this->erp->post('/orders/'.rawurlencode($id).'/cancellation', [], Signature::nonce());
-            flash_message('success', t('order.cancelled'));
+            $current = $this->orders->fetch($id);
+        } catch (ErpException) {
+            $current = null;
+        }
+
+        if ($current !== null) {
+            $progress = OrderProgress::for($current);
+
+            if ($progress['state'] !== 'active' || $progress['current'] >= array_search('dispatched', $progress['steps'], true)) {
+                flash_message('error', t('order.cancel_locked'));
+
+                return $this->backTo($local);
+            }
+        }
+
+        try {
+            // Why, when the customer said (Banij keeps it with the cancellation); never anything else.
+            $reason = request_string($request, 'reason');
+            $body = in_array($reason, self::CANCEL_REASONS, true) ? ['reason' => $reason] : [];
+            $answer = $this->erp->post('/orders/'.rawurlencode($id).'/cancellation', $body, Signature::nonce());
+            // A paid order is cancelled into a refund; anything else is simply cancelled.
+            $refund = ($answer['status'] ?? null) === 'refund_pending';
+            $this->orders->noteStatus($id, $refund ? 'refund_pending' : 'cancelled');
+            flash_message('success', t($refund ? 'order.cancelled_refund' : 'order.cancelled'));
         } catch (ErpException $exception) {
-            flash_message('error', t($exception->is('order_not_cancellable') ? 'order.not_cancellable' : 'order.action_failed'));
+            // Not dispatched, but the ERP will not cancel it from here: the shop can.
+            flash_message('error', t($exception->is('order_not_cancellable') ? 'order.cancel_contact' : 'order.action_failed'));
         }
 
         return $this->backTo($local);
@@ -159,8 +224,15 @@ class OrderController extends Controller
         }
 
         try {
-            $this->erp->post('/orders/'.rawurlencode($id).'/confirmation', ['code' => $code], Signature::nonce());
+            $confirmed = $this->erp->post('/orders/'.rawurlencode($id).'/confirmation', ['code' => $code], Signature::nonce());
             flash_message('success', t('order.confirmed'));
+
+            // The customer confirmed: a purchase, when the shop counts them then.
+            $answer = is_array($confirmed['data'] ?? null) ? $confirmed['data'] : $confirmed;
+
+            foreach (app(Tracking::class)->orderEvents($answer, 'confirmed') as $event) {
+                Tracking::flash($event['event'], $event);
+            }
         } catch (ErpException $exception) {
             // A wrong, spent or never-issued code get one answer on purpose.
             $key = match ($exception->errorCode) {

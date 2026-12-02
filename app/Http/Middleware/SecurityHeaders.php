@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Tracking;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,7 +24,7 @@ class SecurityHeaders
             'X-Frame-Options' => 'DENY',
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
             'Permissions-Policy' => 'camera=(), microphone=(), geolocation=()',
-            'Content-Security-Policy' => "default-src 'self'; img-src 'self' https: data:".$this->erpOrigin()."; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'self' https:; base-uri 'self'; frame-ancestors 'none'",
+            'Content-Security-Policy' => $this->policy(),
         ];
 
         if ($request->isSecure()) {
@@ -37,6 +38,21 @@ class SecurityHeaders
         }
 
         return $response;
+    }
+
+    /**
+     * The page's own scripts only — unless the shop runs marketing tags, in
+     * which case the page's scripts carry a per-request nonce and may load the
+     * tags (GTM, gtag, the Meta and TikTok pixels) and what those load.
+     */
+    private function policy(): string
+    {
+        $tags = app()->resolved(Tracking::class) ? app(Tracking::class)->csp() : null;
+
+        return "default-src 'self'; img-src 'self' https: data:".$this->erpOrigin()."; style-src 'self' 'unsafe-inline'; "
+            .'script-src '.($tags['script'] ?? "'self'").'; '
+            .($tags !== null ? 'connect-src '.$tags['connect'].'; frame-src '.$tags['frame'].'; ' : '')
+            ."form-action 'self' https:; base-uri 'self'; frame-ancestors 'none'";
     }
 
     private function erpOrigin(): string

@@ -30,12 +30,12 @@ final class BasketQuote
      *
      * @throws ErpException
      */
-    public function for(array $items, ?string $areaId = null): array
+    public function for(array $items, ?string $areaId = null, ?string $paymentMethod = null): array
     {
         $methods = (array) $this->site->get()['payment_methods'];
         $body = [
             'items' => array_map(static fn (array $line): array => ['sku' => $line['sku'], 'quantity' => $line['quantity']], $items),
-            'payment_method' => (string) ($methods[0] ?? 'online'),
+            'payment_method' => $paymentMethod ?? (string) ($methods[0] ?? 'online'),
         ];
 
         if ($areaId !== null && $areaId !== '') {

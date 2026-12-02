@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Middleware\LoadStorefront;
+use App\Models\Checkout;
+use App\Models\Order;
 use App\Services\Basket;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Testing\TestResponse;
@@ -40,6 +42,65 @@ function storefrontBasketQuantity(string $token, string $sku = 'FW-1-M'): ?int
     return null;
 }
 
+it('places an order from checkout with the displayed total and reuses the same order on a repeated submit', function (string $method) {
+    $payment = ['method' => $method] + ($method === 'online' ? ['redirect_url' => 'https://payments.example.test/go'] : []);
+    $erp = FakeErp::shop()
+        ->on('POST /checkout/quote', fn () => [200, ['data' => FakeErp::quoteData(2)]])
+        ->on('POST /orders', fn () => [201, ['data' => FakeErp::orderBody(['payment' => $payment])]]);
+    $basket = storefrontBasket();
+    $details = storefrontDetails(['payment_method' => $method]);
+    $live = storefrontPostJson($this, '/checkout/quote', ['area_id' => $details['area_id'], 'payment_method' => $method], $basket)->assertOk()->assertJsonPath('ready', true);
+    $details += ['checkout_intent' => str_repeat('a', 40), 'checkout_offer' => $live->json('offer')];
+
+    $placed = storefrontPost($this, '/checkout', $details, [], [Basket::COOKIE => $basket]);
+    $orderUrl = route('orders.show', ['id' => '01ORDER', 't' => Order::query()->sole()->access_token]);
+    $placed->assertRedirect($payment['redirect_url'] ?? $orderUrl);
+    storefrontPost($this, '/checkout', $details, [], [Basket::COOKIE => $basket])->assertRedirect($orderUrl);
+
+    expect(Checkout::query()->count())->toBe(1)
+        ->and($erp->calls('POST', '/orders'))->toHaveCount(1)
+        ->and($erp->calls('POST', '/orders')[0]['body']['totals']['grand_total']['amount'])->toBe('5040.00')
+        ->and($erp->calls('POST', '/orders')[0]['body']['payment']['method'])->toBe($method)
+        ->and(Basket::forToken($basket)->items())->toBe([]);
+})->with(['cod', 'online']);
+
+it('keeps price changes on checkout and places only after the customer accepts the new total', function (bool $duringPlacement) {
+    $quotes = 0;
+    $orders = 0;
+    $revised = FakeErp::quoteData(2, shipping: '90.00');
+    $erp = FakeErp::shop()
+        ->on('POST /checkout/quote', function () use (&$quotes, $duringPlacement, $revised) {
+            return [200, ['data' => ++$quotes > 1 && ! $duringPlacement ? $revised : FakeErp::quoteData(2)]];
+        })
+        ->on('POST /orders', function () use (&$orders, $duringPlacement, $revised) {
+            return ++$orders === 1 && $duringPlacement
+                ? [409, ['error' => ['code' => 'price_mismatch', 'message' => 'Total changed', 'details' => ['authoritative' => $revised]]]]
+                : [201, ['data' => FakeErp::orderBody()]];
+        });
+    $basket = storefrontBasket();
+    $details = storefrontDetails();
+    $live = storefrontPostJson($this, '/checkout/quote', ['area_id' => $details['area_id'], 'payment_method' => 'cod'], $basket)->assertOk();
+    $details += ['checkout_intent' => str_repeat('b', 40), 'checkout_offer' => $live->json('offer')];
+    $post = storefrontPost($this, '/checkout', $details, [], [Basket::COOKIE => $basket]);
+    $draft = Checkout::query()->sole();
+    $url = route('checkout.form', ['confirm' => $draft->token]);
+    $post->assertRedirect($url);
+    expect($erp->calls('POST', '/orders'))->toHaveCount($duringPlacement ? 1 : 0);
+
+    $confirmUrl = route('checkout.place', ['token' => $draft->token]);
+    storefrontPost($this, $confirmUrl, ['checkout_offer' => $details['checkout_offer']], [], [Basket::COOKIE => $basket])->assertRedirect($url);
+    $html = storefrontGet($this, $url, [], [Basket::COOKIE => $basket])->assertOk()
+        ->assertSee('Confirm new total and place order')->assertSee('৳5,070.00')->getContent();
+    preg_match('/name="checkout_offer" value="([a-f0-9]{64})"/', $html, $offer);
+    storefrontPost($this, $confirmUrl, ['checkout_offer' => $offer[1]], [], [Basket::COOKIE => $basket])->assertRedirectContains('/order/01ORDER');
+
+    $calls = $erp->calls('POST', '/orders');
+    expect($calls[array_key_last($calls)]['body']['totals']['grand_total']['amount'])->toBe('5070.00');
+    if ($duringPlacement) {
+        expect($calls[0]['headers']['idempotency-key'])->not->toBe($calls[1]['headers']['idempotency-key']);
+    }
+})->with([false, true]);
+
 describe('the checkout quote for the chosen area', function () {
     it('prices Inside Dhaka for a Dhaka district and sends the area to the ERP', function () {
         $erp = FakeErp::shop()->on('POST /checkout/quote', fn (?array $body) => [200, ['data' => FakeErp::quoteData(2, area: 'inside_dhaka', shipping: '80.00')]]);
@@ -77,7 +138,7 @@ describe('the checkout quote for the chosen area', function () {
         $response = storefrontPostJson($this, '/checkout/quote', ['area_id' => 'division:-:30'], storefrontBasket())->assertOk();
 
         $response->assertJsonPath('ready', false)->assertJsonPath('grand_total', null);
-        expect($response->json('totals_html'))->toContain('Choose your district')
+        expect($response->json('totals_html'))->toContain('Please select your District')
             ->and($erp->calls('POST', '/checkout/quote')[0]['body'])->not->toHaveKey('delivery');
     });
 

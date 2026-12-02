@@ -6,7 +6,9 @@ use App\Erp\Client;
 use App\Erp\ErpException;
 use App\Erp\Signature;
 use App\Models\Checkout;
+use App\Models\Order;
 use DomainException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * From a basket to an order the ERP has accepted (contract §6.0, §6.1).
@@ -20,7 +22,7 @@ use DomainException;
  */
 final class Checkouts
 {
-    public function __construct(private readonly Client $erp) {}
+    public function __construct(private readonly Client $erp, private readonly Orders $orders) {}
 
     /**
      * Start a checkout from the basket and the details given.
@@ -29,7 +31,7 @@ final class Checkouts
      *
      * @throws DomainException when the basket is empty
      */
-    public function create(Basket $basket, array $data): Checkout
+    public function create(Basket $basket, array $data, ?string $token = null, ?array $quote = null): Checkout
     {
         $items = array_map(static fn (array $line): array => [
             'sku' => $line['sku'],
@@ -57,25 +59,33 @@ final class Checkouts
             $shipping['area_id'] = $data['area_id'];
         }
 
-        $checkout = Checkout::query()->create([
-            'token' => bin2hex(random_bytes(20)),
+        $attributes = [
             'cart_id' => $basket->id(),
             'idempotency_key' => Signature::nonce(),
             'status' => Checkout::DRAFT,
-            'customer_json' => ['name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'] !== '' ? $data['email'] : null],
+            // `account` is the signed-in customer's own id on this storefront, when there is one.
+            'customer_json' => ['name' => $data['name'], 'phone' => $data['phone'], 'email' => $data['email'] !== '' ? $data['email'] : null, 'account' => auth()->id()],
             'shipping_json' => $shipping,
             'items_json' => $items,
             'payment_method' => $data['payment_method'],
             'gateway' => ($data['gateway'] ?? '') !== '' ? $data['gateway'] : null,
             'customer_note' => $data['note'] !== '' ? $data['note'] : null,
-        ]);
+            'quote_json' => $quote,
+        ];
+        $token ??= bin2hex(random_bytes(20));
 
         // A counter alone would repeat itself if this database were ever restored
         // from a backup, and the ERP refuses a reference it has already seen. A
         // short random tail makes a restored counter harmless.
-        $checkout->update(['reference' => sprintf('SF-%s-%06d-%s', gmdate('Y'), $checkout->id, strtoupper(bin2hex(random_bytes(2))))]);
+        return DB::transaction(function () use ($token, $attributes): Checkout {
+            $checkout = Checkout::query()->createOrFirst(['token' => $token], $attributes);
 
-        return $checkout;
+            if ($checkout->wasRecentlyCreated) {
+                $checkout->update(['reference' => sprintf('SF-%s-%06d-%s', gmdate('Y'), $checkout->id, strtoupper(bin2hex(random_bytes(2))))]);
+            }
+
+            return $checkout;
+        }, attempts: 3);
     }
 
     public function find(string $token): ?Checkout
@@ -114,12 +124,15 @@ final class Checkouts
     /**
      * Submit the order with the figures the customer was shown.
      *
-     * @return array{outcome: 'placed', order: array<string, mixed>}|array{outcome: 'repriced', quote: array<string, mixed>}
+     * @return array{outcome: 'placed', order: array<string, mixed>, local: Order}|array{outcome: 'repriced', quote: array<string, mixed>}
      *
      * @throws ErpException any refusal other than a price change
      * @throws DomainException `not_quoted` or `already_placing`
      */
-    public function place(Checkout $checkout, ?string $returnUrl): array
+    /**
+     * @param  array<string, mixed>  $tracking  the visit behind the order (consent, click ids, cookies), for its conversions
+     */
+    public function place(Checkout $checkout, ?string $returnUrl, array $tracking = []): array
     {
         $quote = $checkout->quote_json;
 
@@ -132,6 +145,7 @@ final class Checkouts
         // retried under the same key, which the ERP answers idempotently.
         $claimed = Checkout::query()
             ->whereKey($checkout->id)
+            ->where('idempotency_key', $checkout->idempotency_key)
             ->where(fn ($query) => $query
                 ->where('status', Checkout::DRAFT)
                 ->orWhere(fn ($query) => $query->where('status', Checkout::PLACING)->where('updated_at', '<', now()->subSeconds(120))))
@@ -145,7 +159,13 @@ final class Checkouts
         $checkout->refresh();
 
         try {
-            $response = $this->erp->post('/orders', self::orderBody($checkout, $quote, $returnUrl), $checkout->idempotency_key);
+            $body = self::orderBody($checkout, $quote, $returnUrl);
+
+            if ($tracking !== []) {
+                $body['tracking'] = $tracking;
+            }
+
+            $response = $this->erp->post('/orders', $body, $checkout->idempotency_key);
         } catch (ErpException $exception) {
             // Back to a draft either way: a price change is reconfirmed under a
             // new key, and a refusal or an outage is retried under the same one
@@ -169,9 +189,12 @@ final class Checkouts
 
         $order = is_array($response['data'] ?? null) ? $response['data'] : $response;
 
-        $checkout->forceFill(['status' => Checkout::PLACED, 'placed_order_id' => (string) ($order['id'] ?? '')])->save();
+        return DB::transaction(function () use ($checkout, $order): array {
+            $local = $this->orders->remember($order, $checkout);
+            $checkout->forceFill(['status' => Checkout::PLACED, 'placed_order_id' => $local->public_id])->save();
 
-        return ['outcome' => 'placed', 'order' => $order];
+            return ['outcome' => 'placed', 'order' => $order, 'local' => $local];
+        }, attempts: 3);
     }
 
     /**
@@ -212,15 +235,23 @@ final class Checkouts
             $payment['gateway'] = $checkout->gateway;
         }
 
+        $buyer = [
+            'name' => (string) $customer['name'],
+            'phone' => (string) $customer['phone'],
+            'email' => $customer['email'] ?? null,
+            'is_guest' => true,
+        ];
+
+        // An order placed while signed in is the account's, in the ERP too.
+        if (isset($customer['account']) && is_numeric($customer['account'])) {
+            $buyer['is_guest'] = false;
+            $buyer['storefront_customer_reference'] = 'sf-customer-'.(int) $customer['account'];
+        }
+
         return [
             'storefront_order_reference' => (string) $checkout->reference,
             'placed_at' => gmdate('c'),
-            'customer' => [
-                'name' => (string) $customer['name'],
-                'phone' => (string) $customer['phone'],
-                'email' => $customer['email'] ?? null,
-                'is_guest' => true,
-            ],
+            'customer' => $buyer,
             'shipping_address' => $checkout->shipping_json,
             'items' => array_map(static fn (array $line): array => [
                 'sku' => (string) $line['sku'],

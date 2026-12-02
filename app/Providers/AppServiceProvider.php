@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Erp\Client;
+use App\Support\Tracking;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -13,6 +14,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(Client::class, fn (): Client => Client::fromConfig());
+        // This request's tracking: the shop's tags, the page's events, the CSP nonce.
+        $this->app->scoped(Tracking::class);
     }
 
     public function boot(): void

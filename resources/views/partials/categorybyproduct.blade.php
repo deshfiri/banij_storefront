@@ -1,4 +1,4 @@
-@if (!empty($categories))
+@if ($homeCategories !== [])
     @php
         // A category without a picture gets an icon matched on its name (first keyword found wins).
         $icon = static fn (string $d): string => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$d.'</svg>';
@@ -45,8 +45,7 @@
         </div>
 
         <div class="cat-grid">
-            @foreach ($categories as $item)
-                @continue(($item['slug'] ?? '') === '')
+            @foreach ($homeCategories as $item)
                 @php
                     $itemName = (string) ($item['name'] ?? '');
                     $itemImage = safe_url($item['image_url'] ?? ($item['image']['url'] ?? null));

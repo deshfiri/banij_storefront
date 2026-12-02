@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * What this storefront knows of an order, so a customer can find it again. What
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $grand_total
  * @property string $currency
  * @property string $placed_at
+ * @property int|null $customer_id the account it was placed from, or added to
  */
 class Order extends Model
 {
@@ -27,6 +29,12 @@ class Order extends Model
 
     protected $fillable = [
         'public_id', 'reference', 'storefront_order_reference', 'access_token', 'customer_name', 'customer_mobile',
-        'customer_email', 'status', 'payment_method', 'grand_total', 'currency', 'placed_at',
+        'customer_email', 'status', 'payment_method', 'grand_total', 'currency', 'placed_at', 'customer_id',
     ];
+
+    /** @return BelongsTo<Customer, $this> */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
 }

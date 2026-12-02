@@ -21,10 +21,13 @@
     $quickAdd = $inStock && count($variants) === 1 && ($variants[0]['sku'] ?? '') !== '';
     $min = max(1, (int) ($product['min_order_quantity'] ?? 1));
     $fallbackClass = 'card-fallback';
-    $plus = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+    // For the shop's marketing tags (select_item), only when a tag runs.
+    $trackAttr = app(\App\Support\Tracking::class)->active()
+        ? ' data-track-item="'.e(json_encode(\App\Support\Tracking::item($product), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)).'"'
+        : '';
 @endphp
 <article class="v2-card{{ $inStock ? '' : ' card-sold-out' }}">
-    <a class="img-wrap" href="{{ $url }}" tabindex="-1" aria-hidden="true">
+    <a class="img-wrap" href="{{ $url }}" tabindex="-1" aria-hidden="true"{!! $trackAttr !!}>
         @if ($cardImage !== '')
             <img src="{{ $cardImage }}" alt="" loading="lazy" decoding="async" width="400" height="400" data-fallback="{{ $fallbackClass }}">
         @endif
@@ -33,7 +36,7 @@
         @if ($inStock && ($compare !== null || $lowStock))
             <span class="v2-badges">
                 @if ($compare !== null)<span class="v2-badge v2-badge-disc">{{ t('product.sale') }}</span>@endif
-                @if ($lowStock)<span class="v2-badge v2-badge-low"><i></i>{{ t('product.low_stock', ['n' => num((string) $left)]) }}</span>@endif
+                @if ($lowStock)<span class="v2-badge v2-badge-low">{{ t('product.low_stock', ['n' => num((string) $left)]) }}</span>@endif
             </span>
         @endif
 
@@ -44,7 +47,7 @@
 
     <div class="body">
         @if (! empty($product['brand']['name']))<p class="v2-brand">{{ $product['brand']['name'] }}</p>@endif
-        <h3 class="v2-name t2"><a href="{{ $url }}">{{ $name }}</a></h3>
+        <h3 class="v2-name t2"><a href="{{ $url }}"{!! $trackAttr !!}>{{ $name }}</a></h3>
         @if (count($variants) > 1)<p class="v2-meta">{{ t('product.options_count', ['n' => num((string) count($variants))]) }}</p>@endif
 
         <div class="v2-foot">
@@ -64,12 +67,32 @@
                     <input type="hidden" name="product" value="{{ $slug }}">
                     <input type="hidden" name="sku" value="{{ $variants[0]['sku'] }}">
                     <input type="hidden" name="quantity" value="{{ (string) $min }}">
-                    <button class="v2-add" type="submit" aria-label="{{ t('product.quick_add') }}: {{ $name }}" title="{{ t('product.quick_add') }}">{!! $plus !!}</button>
+                    <button class="v2-add" type="submit" aria-label="{{ t('product.quick_add') }}: {{ $name }}">
+                        @include('partials.product-card-add-icon')
+                    </button>
                 </form>
             @elseif ($inStock)
-                <a class="v2-add" href="{{ $url }}" aria-label="{{ t('product.view_options') }}: {{ $name }}" title="{{ t('product.view_options') }}">{!! $plus !!}</a>
-            @else
-                <button class="v2-add" type="button" disabled aria-label="{{ t('product.out_of_stock') }}: {{ $name }}">{!! $plus !!}</button>
+                <a class="v2-add" href="{{ $url }}" data-product-options="{{ $name }}" data-product="{{ $slug }}" data-quantity="{{ $min }}" aria-label="{{ t('product.view_options') }}: {{ $name }}">
+                    @include('partials.product-card-add-icon')
+                </a>
+                <template data-variant-options>
+                    @foreach ($variants as $variant)
+                        @continue(empty($variant['sku']))
+                        @php
+                            $available = (bool) ($variant['availability']['in_stock'] ?? false);
+                            $label = \App\Http\Controllers\CartController::variantLabel($variant) ?? $variant['sku'];
+                            $variantPrice = money($variant['price'] ?? null);
+                        @endphp
+                        <label class="product-option">
+                            <input type="radio" name="sku" value="{{ $variant['sku'] }}" required @disabled(! $available)>
+                            <span class="product-option-name">
+                                {{ $label }}
+                                @unless ($available)<small>{{ t('product.out_of_stock') }}</small>@endunless
+                            </span>
+                            @if ($variantPrice !== '')<span class="product-option-price">{{ $variantPrice }}</span>@endif
+                        </label>
+                    @endforeach
+                </template>
             @endif
         </div>
     </div>

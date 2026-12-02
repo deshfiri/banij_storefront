@@ -35,14 +35,14 @@ it('puts the item in the cart and goes straight to checkout', function () {
     expect(storefrontBasketFrom($response))->toBe(['FW-1-M' => 2]);
 });
 
-it('still takes a plain Add to cart to the cart', function () {
+it('takes a plain Add to cart to the cart without a success notification', function () {
     FakeErp::shop([FakeErp::productBody('cotton-panjabi')]);
 
     $response = storefrontPost($this, '/cart/add', ['product' => 'cotton-panjabi', 'sku' => 'FW-1-M', 'quantity' => '1'])
         ->assertRedirect(route('cart.show'));
 
     expect(storefrontBasketFrom($response))->toBe(['FW-1-M' => 1])
-        ->and(storefrontFlashes())->toContain('Cotton Panjabi was added to your cart.');
+        ->and(storefrontFlashes())->toBeEmpty();
 });
 
 it('does not go to checkout with something that cannot be bought', function () {

@@ -5,10 +5,13 @@ namespace App\Http\Middleware;
 use App\Services\Basket;
 use App\Services\Catalog;
 use App\Services\Site;
+use App\Services\Theme;
+use App\Support\Tracking;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 /**
  * What every shop page needs before it runs: the visitor's language, the shop's
@@ -19,18 +22,27 @@ class LoadStorefront
 {
     public const LOCALE_COOKIE = 'sf_locale';
 
-    public function __construct(private readonly Site $siteReader, private readonly Catalog $catalog) {}
+    public function __construct(private readonly Site $siteReader, private readonly Catalog $catalog, private readonly Theme $theme) {}
 
     public function handle(Request $request, Closure $next): Response
     {
         $site = $this->siteReader->get();
+        app(Tracking::class)->load($site);
 
         app()->setLocale($this->locale($request, (string) $site['default_locale']));
 
         $status = (string) ($site['status'] ?? 'unavailable');
 
+        // The shop's colours (picked in the admin panel, or read from its logo); never fails a page.
+        try {
+            View::share('theme', $this->theme->for($site));
+        } catch (Throwable $e) {
+            report($e);
+            View::share('theme', Theme::fallback());
+        }
+
         if (! (($site['known'] ?? false) && $status === 'open')) {
-            View::share(['site' => $site, 'cartCount' => 0, 'categories' => [], 'locale' => app()->getLocale()]);
+            View::share(['site' => $site, 'cartCount' => 0, 'categories' => [], 'homeCategories' => [], 'locale' => app()->getLocale()]);
 
             return response()
                 ->view('errors.closed', [
@@ -42,11 +54,13 @@ class LoadStorefront
 
         $basket = Basket::forToken($request->cookie(Basket::COOKIE));
 
-        // The categories for the menu; a failure reading them never fails a page.
+        $categories = $this->catalog->categories();
+
         View::share([
             'site' => $site,
             'cartCount' => $basket->count(),
-            'categories' => array_slice($this->catalog->categories(), 0, 10),
+            'categories' => array_slice($categories, 0, 10),
+            'homeCategories' => array_slice(array_filter($categories, static fn (array $category): bool => ! empty($category['slug'])), 0, 12),
             'locale' => app()->getLocale(),
             'currentPath' => '/'.ltrim($request->path(), '/'),
             'searchTerm' => request_string($request, 'q'),
