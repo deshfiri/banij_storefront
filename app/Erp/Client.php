@@ -3,6 +3,7 @@
 namespace App\Erp;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use RuntimeException;
@@ -21,6 +22,9 @@ use RuntimeException;
  */
 final class Client
 {
+    /** Set when the Banij server answered only the earlier signature name. */
+    public const LEGACY_SIGNATURE_KEY = 'erp:legacy-signature';
+
     private const PREFIX = '/api/storefront/v1';
 
     /**
@@ -138,6 +142,33 @@ final class Client
      */
     private function once(string $method, string $path, string $rawQuery, ?string $json, ?string $idempotencyKey): array
     {
+        $legacy = Cache::get(self::LEGACY_SIGNATURE_KEY) === true;
+
+        try {
+            return $this->attempt($method, $path, $rawQuery, $json, $idempotencyKey, $legacy);
+        } catch (ErpException $exception) {
+            // A Banij server not updated yet knows only the earlier signature
+            // name: try that once, and use it for an hour before asking again.
+            if ($legacy || $exception->status !== 401) {
+                throw $exception;
+            }
+
+            $answer = $this->attempt($method, $path, $rawQuery, $json, $idempotencyKey, true);
+            Cache::put(self::LEGACY_SIGNATURE_KEY, true, now()->addHour());
+
+            return $answer;
+        }
+    }
+
+    /**
+     * One signed request. The Banij names are sent first; the earlier
+     * X-Feriwala-* copies ride along so a Banij server not updated yet reads
+     * the same values.
+     *
+     * @return array<string, mixed>
+     */
+    private function attempt(string $method, string $path, string $rawQuery, ?string $json, ?string $idempotencyKey, bool $legacy): array
+    {
         $fullPath = (string) parse_url($this->baseUrl, PHP_URL_PATH).self::PREFIX.$path;
         $timestamp = (string) time();
         $nonce = Signature::nonce();
@@ -147,7 +178,9 @@ final class Client
 
         $headers = [
             'Accept' => 'application/json',
-            'Authorization' => Signature::authorization($this->keyId, $signature),
+            'Authorization' => Signature::authorization($this->keyId, $signature, $legacy),
+            'X-Banij-Timestamp' => $timestamp,
+            'X-Banij-Nonce' => $nonce,
             'X-Feriwala-Timestamp' => $timestamp,
             'X-Feriwala-Nonce' => $nonce,
             'User-Agent' => 'Banij-Storefront/1.0',
@@ -158,6 +191,7 @@ final class Client
         }
 
         if ($this->storefrontHost !== null) {
+            $headers['X-Banij-Storefront-Host'] = $this->storefrontHost;
             $headers['X-Feriwala-Storefront-Host'] = $this->storefrontHost;
         }
 

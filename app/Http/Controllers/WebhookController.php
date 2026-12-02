@@ -15,10 +15,11 @@ class WebhookController extends Controller
     {
         $result = $webhooks->receive(
             $request->getContent(),
-            $request->header('x-feriwala-signature'),
-            $request->header('x-feriwala-timestamp'),
-            $request->header('x-feriwala-delivery'),
-            $request->header('x-feriwala-event'),
+            // Banij's names first; the earlier X-Feriwala-* from a Banij server not updated yet.
+            $request->header('x-banij-signature') ?? $request->header('x-feriwala-signature'),
+            $request->header('x-banij-timestamp') ?? $request->header('x-feriwala-timestamp'),
+            $request->header('x-banij-delivery') ?? $request->header('x-feriwala-delivery'),
+            $request->header('x-banij-event') ?? $request->header('x-feriwala-event'),
         );
 
         return response()->json($result['body'], $result['status']);

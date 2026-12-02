@@ -30,9 +30,15 @@ final class Signature
         return hash_hmac('sha256', $canonical, $secret);
     }
 
-    public static function authorization(string $keyId, string $signature): string
+    /** The scheme Banij reads first. */
+    public const SCHEME = 'Banij-HMAC-SHA256';
+
+    /** The earlier name, still accepted, for a Banij server not yet updated. */
+    public const LEGACY_SCHEME = 'Feriwala-HMAC-SHA256';
+
+    public static function authorization(string $keyId, string $signature, bool $legacy = false): string
     {
-        return 'Feriwala-HMAC-SHA256 Credential='.$keyId.', Signature='.$signature;
+        return ($legacy ? self::LEGACY_SCHEME : self::SCHEME).' Credential='.$keyId.', Signature='.$signature;
     }
 
     /**
