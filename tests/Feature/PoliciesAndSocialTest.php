@@ -49,10 +49,12 @@ it('hides the social row when none is set', function () {
     expect($this->get('/')->getContent())->not->toContain('class="ft-social"');
 });
 
-it('takes Banij webhooks at /webhook/banij-api, and still at the older address', function () {
-    expect(route('webhooks.banij', [], false))->toBe('/webhook/banij-api')
+it('takes Banij webhooks at /webhooks/banij-api, and still at both older addresses', function () {
+    expect(route('webhooks.banij', [], false))->toBe('/webhooks/banij-api')
+        ->and(route('webhooks.banij-previous', [], false))->toBe('/webhook/banij-api')
         ->and(route('webhooks.feriwala', [], false))->toBe('/webhooks/feriwala');
 
     // Unsigned, so refused — but answered by the webhook receiver, not a 404.
-    expect($this->postJson('/webhook/banij-api', ['event' => 'product.updated'])->status())->not->toBe(404);
+    expect($this->postJson('/webhooks/banij-api', ['event' => 'product.updated'])->status())->not->toBe(404)
+        ->and($this->postJson('/webhook/banij-api', ['event' => 'product.updated'])->status())->not->toBe(404);
 });

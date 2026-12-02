@@ -80,13 +80,13 @@ it('takes a payment webhook as a hint, leaving the order\'s status to the order\
     ]);
     [$raw, $headers] = storefrontSignedWebhook($body, delivery: '01HOOKPAY0001', event: 'payment.confirmed');
 
-    $this->call('POST', '/webhook/banij-api', [], [], [], $headers + ['CONTENT_TYPE' => 'application/json'], $raw)
+    $this->call('POST', '/webhooks/banij-api', [], [], [], $headers + ['CONTENT_TYPE' => 'application/json'], $raw)
         ->assertOk()->assertJsonPath('status', 'ok');
     expect($this->order->fresh()->status)->toBe('payment_pending');
 
     $moved = json_encode(['event' => 'order.status_changed', 'occurred_at' => gmdate('c'), 'website_id' => 'wsk_TEST', 'data' => ['order' => ['id' => '01ORDER', 'status' => 'paid']]]);
     [$raw, $headers] = storefrontSignedWebhook($moved, delivery: '01HOOKPAY0002', event: 'order.status_changed');
-    $this->call('POST', '/webhook/banij-api', [], [], [], $headers + ['CONTENT_TYPE' => 'application/json'], $raw)->assertOk();
+    $this->call('POST', '/webhooks/banij-api', [], [], [], $headers + ['CONTENT_TYPE' => 'application/json'], $raw)->assertOk();
 
     expect($this->order->fresh()->status)->toBe('paid');
 });

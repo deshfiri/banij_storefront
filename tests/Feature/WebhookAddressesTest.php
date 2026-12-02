@@ -7,8 +7,9 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\FakeErp;
 
 /*
- * Banij's webhooks reach this storefront at /webhook/banij-api (stores connected
- * from now on) and at /webhooks/feriwala (every store connected before). Both
+ * Banij's webhooks reach this storefront at /webhooks/banij-api (stores connected
+ * from now on), and still at /webhook/banij-api and /webhooks/feriwala (stores
+ * connected before). All
  * take the same signed payload, check it the same way, and do the same thing.
  */
 
@@ -42,4 +43,4 @@ it('takes a signed delivery at both addresses, and refuses a forged one at both'
 
     signedWebhook($this, $path, ['event' => 'website.updated', 'data' => []], 'wrong-secret')
         ->assertStatus(401);
-})->with(['new address' => '/webhook/banij-api', 'address of stores connected before' => '/webhooks/feriwala']);
+})->with(['the address' => '/webhooks/banij-api', 'the previous address' => '/webhook/banij-api', 'the first address' => '/webhooks/feriwala']);
