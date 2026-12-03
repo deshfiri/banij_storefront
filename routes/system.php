@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\SystemController;
+use App\Http\Controllers\UpdateController;
 use App\Http\Controllers\WebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,3 +18,5 @@ Route::get('/migrate', [SystemController::class, 'migrate'])->name('migrate')->m
 Route::post('/webhooks/banij-api', WebhookController::class)->name('webhooks.banij');
 Route::post('/webhook/banij-api', WebhookController::class)->name('webhooks.banij-previous');
 Route::post('/webhooks/feriwala', WebhookController::class)->name('webhooks.feriwala');
+// Banij asking the shop to look for an update (D49).
+Route::post('/banij/update', UpdateController::class)->name('banij.update')->middleware('throttle:60,1');
