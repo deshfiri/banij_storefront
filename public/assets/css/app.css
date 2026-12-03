@@ -390,7 +390,8 @@ a.trust-card:hover{border-color:var(--red-m);box-shadow:var(--shadow-pop)}
    PRODUCT CARD
    ========================================================================== */
 /* Product grids: as many cards per row as fit at --card-min wide (never more than 6),
-   and always two side by side on a phone. Used by the home rails and the catalogue. */
+   and always two side by side on a phone. A card's size never depends on how many there are:
+   the columns left over stay empty. Used by the home rails, the catalogue and related products. */
 .grid-products,.sh-products{--gap:12px;--card-min:170px;display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fill,minmax(max(var(--card-min),calc((100% - 5 * var(--gap)) / 6 - .1px)),1fr))}
 @media(max-width:599px){.grid-products,.sh-products{--gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}}
 
@@ -1724,16 +1725,6 @@ body{font-size:13.5px}
 .product-options-actions [aria-busy=true]{opacity:.65;pointer-events:none}
 @keyframes product-options-in{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.product-options::backdrop{animation:none}}
-
-/* Related products use complete rows at every width. */
-.pd-related .grid-products{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(min-width:769px){
-  .pd-related .grid-products:has(> :nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
-}
-@media(min-width:1024px){
-  .pd-related .grid-products:has(> :nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
-  .pd-related .grid-products:has(> :nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))}
-}
 
 /* ==========================================================================
    REVIEWS — the DFCOMMERCE customer reviews
