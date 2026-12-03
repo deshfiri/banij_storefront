@@ -521,7 +521,7 @@
     "payment.online_title": "অনলাইন পেমেন্ট",
     "checkout.phone_hint": "০১ দিয়ে শুরু ১১ সংখ্যা, যেমন ০১৭১২৩৪৫৬৭৮",
     "account.line1_hint": "বাড়ি, রোড, ব্লক, এলাকা",
-    "account.error.area": "বিভাগ ও জেলা বেছে নিন (অথবা শহরের নাম লিখুন)।",
+    "account.error.area": "আপনার জেলা ও এলাকা বেছে নিন।",
     "product.share": "পণ্যটি শেয়ার করুন",
     "product.link_copied": "লিংক কপি হয়েছে",
     "product.related": "আপনার পছন্দ হতে পারে",

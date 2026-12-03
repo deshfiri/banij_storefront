@@ -521,7 +521,7 @@
     "payment.online_title": "Online Payment",
     "checkout.phone_hint": "11 digits starting with 01, e.g. 01712345678",
     "account.line1_hint": "House, road, block, area",
-    "account.error.area": "Choose your division and district (or type your town).",
+    "account.error.area": "Choose your district and area.",
     "product.share": "Share this product",
     "product.link_copied": "Link copied",
     "product.related": "You may also like",
