@@ -15,6 +15,7 @@ return [
 
     // Base64 Ed25519 public keys. More than one only while a key is being replaced.
     'public_keys' => [
+        'tqjIHYZ8o0V0cO/xVvDKVBUbbkjk3Fo8PHWmSqL9DYk=',
     ],
 
     // Seconds one request may work before it stops and waits to be called again.
