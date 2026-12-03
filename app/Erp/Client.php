@@ -2,6 +2,7 @@
 
 namespace App\Erp;
 
+use App\Updates\Updater;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -184,6 +185,8 @@ final class Client
             'X-Feriwala-Timestamp' => $timestamp,
             'X-Feriwala-Nonce' => $nonce,
             'User-Agent' => 'Banij-Storefront/1.0',
+            // So Banij knows which version this shop runs (D49).
+            'X-Banij-Storefront-Version' => Updater::version(),
         ];
 
         if ($idempotencyKey !== null) {

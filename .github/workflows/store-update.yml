@@ -1,0 +1,63 @@
+name: Make store update
+
+# One button: Actions → Make store update → Run workflow. Waits for approval in
+# the `store-updates` environment, packs this commit, signs it and hands it to
+# Banij. No store changes until somebody presses the button in Banij.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What changed (shown in Banij)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-update
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, zip, sodium
+          coverage: none
+      - run: cp .env.example .env && php artisan key:generate && php artisan test --compact
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: store-updates
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: '8.4'
+          extensions: zip, sodium, curl
+          tools: composer:v2
+          coverage: none
+
+      - name: Only what a shop needs
+        run: composer install --no-dev --optimize-autoloader --no-interaction --no-scripts
+
+      - name: Pack and sign
+        env:
+          STORE_UPDATE_SIGNING_KEY: ${{ secrets.STORE_UPDATE_SIGNING_KEY }}
+          NOTES: ${{ inputs.notes }}
+        run: php scripts/build-release.php "$RUNNER_TEMP/release" "$NOTES"
+
+      - name: Hand it to Banij
+        env:
+          BANIJ_URL: ${{ vars.BANIJ_URL }}
+        run: php scripts/send-release.php "$RUNNER_TEMP/release" "${BANIJ_URL:-https://hub.banij.co}"
