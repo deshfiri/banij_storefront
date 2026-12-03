@@ -312,6 +312,13 @@
             var cart = [];
             try { cart = JSON.parse(checkout.getAttribute('data-track-checkout') || '[]'); } catch (err) { cart = []; }
             var once = {};
+            // The District and Area boxes say so themselves (app.js).
+            checkout.addEventListener('areachange', function (e) {
+                if (!once.ship && e.target.value) {
+                    once.ship = true;
+                    track({ event: 'add_shipping_info', items: cart });
+                }
+            });
             checkout.addEventListener('change', function (e) {
                 var t = e.target;
                 if (!once.ship && t.matches && t.matches('select[id^="area-"], [name="area_id"]')) {

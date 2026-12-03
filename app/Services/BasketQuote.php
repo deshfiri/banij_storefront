@@ -10,7 +10,7 @@ use App\Erp\ErpException;
  * show. Nothing is computed here; the ERP's answer is reshaped, never recalculated.
  *
  * The delivery charge depends on where the order goes (D37): with an area the
- * ERP prices it, Inside or Outside Dhaka; without one it prices the goods and
+ * ERP prices it by its delivery zone; without one it prices the goods and
  * says an area is needed, and `shipping` and `grand_total` come back empty.
  */
 final class BasketQuote

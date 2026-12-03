@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $postcode
  * @property bool $is_default
  * @property string|null $area_id the most specific delivery area chosen
- * @property list<string>|null $area_path division, district, upazila ids, in order
+ * @property list<string>|null $area_path the ids that led to it, in order: district and area, or the older division, district, upazila
  */
 class CustomerAddress extends Model
 {
@@ -58,7 +58,7 @@ class CustomerAddress extends Model
         }
 
         foreach ($path as $id) {
-            if (! is_string($id) || preg_match('/^(division|district|upazila|union):[A-Za-z0-9-]{1,32}:[A-Za-z0-9]{1,32}$/', $id) !== 1) {
+            if (! is_string($id) || preg_match('/^(area|division|district|upazila|union):[A-Za-z0-9-]{1,32}:[A-Za-z0-9]{1,32}$/', $id) !== 1) {
                 return null;
             }
         }

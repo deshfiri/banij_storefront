@@ -28,6 +28,9 @@
                 {{ t('delivery.free') }}
             @else
                 {{ money($quote['shipping']) }}
+                @if (! empty($delivery['weight']))
+                    <span class="muted small co-weight">{{ t('delivery.weight', ['kg' => num($delivery['weight']['kg']), 'amount' => money($delivery['weight']['charge'])]) }}</span>
+                @endif
             @endif
         </dd>
     </div>

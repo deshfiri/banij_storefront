@@ -318,12 +318,24 @@ final class Checkouts
     {
         $delivery = is_array($delivery) ? $delivery : [];
         $area = is_array($delivery['area'] ?? null) ? ($delivery['area']['code'] ?? null) : null;
+        // What a heavy order adds, when it adds anything; an older Banij does not say.
+        $weight = is_array($delivery['weight'] ?? null) && is_array($delivery['weight']['charge'] ?? null) ? $delivery['weight'] : null;
 
         return [
             'status' => ($delivery['status'] ?? null) === 'priced' ? 'priced' : 'address_required',
-            'area' => in_array($area, ['inside_dhaka', 'outside_dhaka'], true) ? $area : null,
+            'area' => in_array($area, ['inside_dhaka', 'sub_dhaka', 'outside_dhaka'], true) ? $area : null,
             'is_free' => (bool) ($delivery['is_free'] ?? false),
+            'weight' => $weight === null ? null : [
+                'kg' => self::kilograms((int) ($weight['grams'] ?? 0)),
+                'charge' => ['amount' => (string) ($weight['charge']['amount'] ?? '0.00'), 'currency' => (string) ($weight['charge']['currency'] ?? 'BDT'), 'formatted' => is_string($weight['charge']['formatted'] ?? null) ? $weight['charge']['formatted'] : null],
+            ],
         ];
+    }
+
+    /** Whole grams as kilograms: 2600 is "2.6". */
+    private static function kilograms(int $grams): string
+    {
+        return rtrim(rtrim(sprintf('%d.%03d', intdiv(max(0, $grams), 1000), max(0, $grams) % 1000), '0'), '.');
     }
 
     /**

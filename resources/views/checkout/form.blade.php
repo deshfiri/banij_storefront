@@ -140,24 +140,7 @@
                 </div>
                 <div class="ck-sect-sep" role="presentation"></div>
 
-                <div class="co-areas" data-areas data-area-path="{{ json_encode($areaPath) }}" hidden>
-                    <div class="co-row co-row-3">
-                        <div class="co-field co-select">
-                            <label for="area-division">{{ t('checkout.division') }}</label>
-                            <select id="area-division" data-level="0"><option value="">{{ t('checkout.choose') }}</option></select>
-                        </div>
-                        <div class="co-field co-select">
-                            <label for="area-district">{{ t('checkout.district') }}</label>
-                            <select id="area-district" data-level="1" disabled><option value="">{{ t('checkout.choose') }}</option></select>
-                        </div>
-                        <div class="co-field co-select">
-                            <label for="area-upazila">{{ t('checkout.upazila') }}</label>
-                            <select id="area-upazila" data-level="2" disabled><option value="">{{ t('checkout.choose') }}</option></select>
-                        </div>
-                    </div>
-                </div>
-                <input type="hidden" name="area_id" id="area_id" value="{{ old('area_id', $prefill['area_id'] ?? '') }}">
-                <input type="hidden" name="area_path" id="area_path" value="{{ $areaPath ? json_encode($areaPath) : '' }}">
+                @include('partials.place-picker', ['areaId' => old('area_id', $prefill['area_id'] ?? ''), 'areaPath' => $areaPath])
                 <p class="co-error" id="err-area_id" role="alert" data-area-error data-required="{{ t('checkout.error.area') }}" @if (! $errors->has('area_id')) hidden @endif>{{ $errors->first('area_id') }}</p>
 
                 <div class="co-field">

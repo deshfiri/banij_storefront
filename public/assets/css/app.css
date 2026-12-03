@@ -688,6 +688,17 @@ a.trust-card:hover{border-color:var(--red-m);box-shadow:var(--shadow-pop)}
 .co-center{text-align:center;margin:10px 0 0}
 .page .co-field input.is-valid{border-color:#86efac}
 .co-areas{margin-bottom:4px}
+.co-card .co-field.co-combo:last-child,.co-field.co-combo{margin-bottom:12px}
+.co-combo-i{position:absolute;right:14px;bottom:15px;color:var(--g1);pointer-events:none}
+.page .co-combo input{padding-right:38px;text-overflow:ellipsis}
+.page .co-combo input:disabled{background:var(--g6);cursor:not-allowed}
+.co-combo ul{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:264px;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:6px;list-style:none;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px -8px rgba(0,0,0,.18)}
+.co-combo ul[hidden]{display:none}
+.co-combo li{padding:11px 12px;border-radius:8px;font-size:14px;line-height:1.35;color:var(--dk);cursor:pointer}
+.co-combo li[aria-selected=true],.co-combo li[role=option]:hover{background:var(--red-l);color:var(--red-ink)}
+.co-combo li.co-combo-none{color:var(--g1);cursor:default}
+.co-combo.is-loading input{animation:sk-breathe 1.6s ease-in-out infinite}
+.co-weight{display:block}
 .co-note{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;margin:2px 0 16px;background:rgba(var(--brand-rgb),.05);border:1px dashed rgba(var(--brand-rgb),.3);border-radius:12px;font-size:13px;color:var(--ink-2);line-height:1.5}
 .co-note .co-ico{color:var(--red-ink);margin-top:1px}
 .co-option{position:relative;display:flex!important;align-items:center;gap:12px;padding:13px 14px!important;margin:0 0 10px!important;background:#fff;border:1.5px solid var(--line);border-radius:13px;cursor:pointer;text-transform:none!important;letter-spacing:0!important;font-size:14px!important;color:var(--ink)!important;font-weight:400!important}

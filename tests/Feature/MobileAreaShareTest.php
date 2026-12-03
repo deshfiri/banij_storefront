@@ -53,6 +53,23 @@ it('saves an address with its delivery area, as checkout asks for it', function 
         ->toContain('data-area-path="[&quot;division:-:30&quot;,&quot;district:30:26&quot;,&quot;upazila:26:01&quot;]"');
 });
 
+it('saves an address with a District and Area of the new list', function () {
+    FakeErp::shop();
+    $me = Customer::query()->create(['name' => 'Nusrat', 'mobile' => '01712345678', 'email' => 'n@example.com', 'password' => 'secret-pass-1']);
+    $this->actingAs($me);
+
+    storefrontPost($this, '/account/addresses', [
+        'name' => 'Nusrat', 'phone' => '01712345678', 'line1' => 'House 7', 'city' => 'Savar', 'district' => 'Dhaka',
+        'area_id' => 'area:26:9', 'area_path' => json_encode(['district:30:26', 'area:26:9']),
+    ])->assertRedirect(route('account.addresses'));
+
+    $saved = $me->addresses()->sole();
+
+    expect($saved->area_id)->toBe('area:26:9')
+        ->and($saved->area_path)->toBe(['district:30:26', 'area:26:9'])
+        ->and($this->get('/account/addresses/'.$saved->id.'/edit')->assertOk()->getContent())->toContain('id="place-area"');
+});
+
 it('drops an area path that does not end in the chosen area', function () {
     FakeErp::shop();
     $me = Customer::query()->create(['name' => 'Nusrat', 'mobile' => '01712345678', 'email' => 'n@example.com', 'password' => 'secret-pass-1']);

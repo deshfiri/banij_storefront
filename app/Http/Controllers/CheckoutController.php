@@ -143,7 +143,7 @@ class CheckoutController extends Controller
             return $this->quoteAnswer(null, t('checkout.empty'), 422);
         }
 
-        if ($areaId !== '' && preg_match('/^(division|district|upazila|union):[A-Za-z0-9-]{1,32}:[A-Za-z0-9]{1,32}$/', $areaId) !== 1) {
+        if ($areaId !== '' && preg_match('/^(area|division|district|upazila|union):[A-Za-z0-9-]{1,32}:[A-Za-z0-9]{1,32}$/', $areaId) !== 1) {
             return $this->quoteAnswer(null, t('delivery.invalid_area'), 422);
         }
 

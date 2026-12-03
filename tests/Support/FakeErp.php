@@ -168,7 +168,7 @@ final class FakeErp
     {
         $line = number_format(2490 * $quantity, 2, '.', '');
         $total = bcadd($line, $shipping, 2);
-        $labels = ['inside_dhaka' => 'Inside Dhaka', 'outside_dhaka' => 'Outside Dhaka'];
+        $labels = ['inside_dhaka' => 'Inside Dhaka', 'sub_dhaka' => 'Sub-Dhaka', 'outside_dhaka' => 'Outside Dhaka'];
         $delivery = $area === null
             ? ['status' => 'address_required', 'area' => null, 'charge' => null, 'is_free' => false]
             : ['status' => 'priced', 'area' => ['code' => $area, 'label' => $labels[$area]], 'charge' => self::moneyBody($shipping), 'is_free' => bccomp($shipping, '0', 2) === 0];

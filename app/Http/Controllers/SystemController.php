@@ -23,7 +23,54 @@ use Throwable;
 class SystemController extends Controller
 {
     /**
-     * The delivery-area directory, proxied so the browser never holds
+     * The districts a customer chooses from. Empty from a Banij too old to have
+     * the list: the page then uses the older one ({@see self::areas()}).
+     */
+    public function districts(Client $erp, ApiCache $cache): JsonResponse
+    {
+        return $this->places(fn (): array => $cache->remember('districts', ApiCache::AREAS, 3600, function () use ($erp): array {
+            try {
+                return $erp->get('/delivery/districts');
+            } catch (ErpException $exception) {
+                if ($exception->status === 404) {
+                    return ['data' => []];
+                }
+
+                throw $exception;
+            }
+        }));
+    }
+
+    /** The areas of one district. */
+    public function districtAreas(Request $request, Client $erp, ApiCache $cache): JsonResponse
+    {
+        $district = request_string($request, 'district');
+
+        if (preg_match('/^district:[A-Za-z0-9-]{1,32}:[A-Za-z0-9]{1,32}$/', $district) !== 1) {
+            return response()->json(['data' => []], 422);
+        }
+
+        return $this->places(fn (): array => $cache->remember('district-areas:'.$district, ApiCache::AREAS, 3600, fn (): array => $erp->get('/delivery/district-areas', ['district' => $district])));
+    }
+
+    /**
+     * @param  callable(): array<array-key, mixed>  $load
+     */
+    private function places(callable $load): JsonResponse
+    {
+        try {
+            $payload = $load();
+        } catch (ErpException $exception) {
+            return response()->json(['data' => []], $exception->status === 404 ? 404 : 503);
+        }
+
+        return response()
+            ->json(['data' => is_array($payload['data'] ?? null) ? $payload['data'] : []])
+            ->header('Cache-Control', 'public, max-age=300');
+    }
+
+    /**
+     * The older delivery-area directory, proxied so the browser never holds
      * credentials. The same for every visitor, so it is cached for an hour.
      */
     public function areas(Request $request, Client $erp, ApiCache $cache): JsonResponse
@@ -35,15 +82,7 @@ class SystemController extends Controller
             return response()->json(['data' => []], 422);
         }
 
-        try {
-            $payload = $cache->remember('areas:'.($parent === '' ? 'root' : $parent), 'areas', 3600, fn (): array => $erp->get('/delivery/areas', $parent === '' ? [] : ['parent' => $parent]));
-        } catch (ErpException $exception) {
-            return response()->json(['data' => []], $exception->status === 404 ? 404 : 503);
-        }
-
-        return response()
-            ->json(['data' => is_array($payload['data'] ?? null) ? $payload['data'] : []])
-            ->header('Cache-Control', 'public, max-age=300');
+        return $this->places(fn (): array => $cache->remember('areas:'.($parent === '' ? 'root' : $parent), ApiCache::AREAS, 3600, fn (): array => $erp->get('/delivery/areas', $parent === '' ? [] : ['parent' => $parent])));
     }
 
     public function locale(Request $request): RedirectResponse

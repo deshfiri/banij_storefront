@@ -85,9 +85,9 @@ class CheckoutDetailsRequest extends FormRequest
             'city' => ['required'],
             'district' => ['nullable'],
             'postcode' => ['nullable'],
-            // The delivery charge is priced from this area's district (D37):
+            // The delivery charge is priced from this area's zone (D37, D46):
             // without it there is no delivery charge and no order.
-            'area_id' => ['required', $this->check(fn (string $v): bool => preg_match('/^(district|upazila|union):[A-Za-z0-9-]{1,32}:[A-Za-z0-9]{1,32}$/', $v) === 1, 'checkout.error.area')],
+            'area_id' => ['required', $this->check(fn (string $v): bool => preg_match('/^(area|district|upazila|union):[A-Za-z0-9-]{1,32}:[A-Za-z0-9]{1,32}$/', $v) === 1, 'checkout.error.area')],
             'note' => ['nullable'],
             'gateway' => ['nullable'],
             'coupon_code' => ['nullable'],
