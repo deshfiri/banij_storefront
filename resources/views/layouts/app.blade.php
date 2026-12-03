@@ -292,10 +292,7 @@
                             <div class="hero-slide{{ $index === 0 ? ' is-active' : '' }}" role="group" aria-roledescription="slide" aria-label="{{ t('home.slide_label', ['n' => num((string) ($index + 1)), 'total' => num((string) count($slides))]) }}"{!! $index > 0 ? ' aria-hidden="true"' : '' !!}>
                                 @if ($slide['link'] !== null)<a href="{{ $slide['link']['url'] }}"{!! $slide['link']['external'] ? ' target="_blank" rel="noopener noreferrer"' : '' !!}@if ($slide['alt'] === '') aria-label="{{ $bannerLabel }}"@endif>@endif
                                 <picture>
-                                    @if ($slide['mobile_image'] !== null)
-                                        <source media="(max-width:600px)" srcset="{{ $slide['mobile_image'] }}">
-                                    @endif
-                                    <img src="{{ $slide['image'] }}" alt="{{ $slide['alt'] }}" width="1280" height="480" decoding="async" {!! $index === 0 ? 'fetchpriority="high"' : 'loading="lazy"' !!}>
+                                    <img src="{{ $slide['image'] }}" alt="{{ $slide['alt'] }}" width="1280" height="400" decoding="async" {!! $index === 0 ? 'fetchpriority="high"' : 'loading="lazy"' !!}>
                                 </picture>
                                 @if ($slide['link'] !== null)</a>@endif
                             </div>
