@@ -95,6 +95,10 @@ Google (GTM, server-side GTM, GA4, Google Ads conversions with enhanced conversi
 - Feeds: `/feeds/google.xml` (Merchant Center RSS), `/feeds/meta.xml`, `/feeds/tiktok.csv` (TikTok's columns), one row per variant SKU; only when the shop switched that feed on.
 - With no tag switched on, nothing changes: the page CSP stays `script-src 'self'` and no tracking script loads.
 
+## Fraud protection (Banij)
+
+Checkout sends Banij where the order comes from (`app/Support/Visitor.php`): the customer's IP, browser and a random device code kept in the HttpOnly `sf_device` cookie (one year). Banij keeps none of it readable, and nothing at all while its fraud protection is off. Behind a load balancer set `TRUSTED_PROXY=true`, or no IP is sent. When Banij does not take an order (`order_not_accepted`, `repeated_order`, `too_many_orders`) the customer goes back to the checkout form with what they typed and a plain message. An order Banij holds for a check shows as on hold on its page.
+
 ## Online payment (Banij payment hub)
 
 This shop holds no gateway account. For an online order Banij answers with the address to send the

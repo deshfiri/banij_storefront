@@ -13,6 +13,7 @@ use App\Services\Coupons;
 use App\Services\Orders;
 use App\Services\Site;
 use App\Support\Tracking;
+use App\Support\Visitor;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -318,7 +319,7 @@ class CheckoutController extends Controller
 
         try {
             $tracking = app(Tracking::class);
-            $result = $this->checkouts->place($checkout, Checkouts::returnUrl(), $tracking->active() ? Tracking::context($request, route('checkout.form')) : []);
+            $result = $this->checkouts->place($checkout, Checkouts::returnUrl(), $tracking->active() ? Tracking::context($request, route('checkout.form')) : [], Visitor::context($request));
         } catch (DomainException $exception) {
             flash_message('info', t($exception->getMessage() === 'already_placing' ? 'review.already_placing' : 'review.not_ready'));
 
@@ -501,6 +502,13 @@ class CheckoutController extends Controller
             return redirect()->route('checkout.form', ['edit' => $checkout->token]);
         }
 
+        // Not taken by the shop's own rules: the customer keeps what they filled in.
+        if (in_array($exception->errorCode, ['order_not_accepted', 'repeated_order', 'too_many_orders'], true)) {
+            flash_message('error', t(self::messageKey($exception)));
+
+            return redirect()->route('checkout.form', ['edit' => $checkout->token]);
+        }
+
         flash_message('error', t(self::messageKey($exception)));
 
         return redirect()->route('cart.show');
@@ -522,6 +530,9 @@ class CheckoutController extends Controller
             'coupon_not_applicable' => 'error.coupon',
             'return_url_not_allowed' => 'error.return_url',
             'duplicate_storefront_order' => 'error.duplicate',
+            'order_not_accepted' => 'error.order_not_accepted',
+            'repeated_order' => 'error.repeated_order',
+            'too_many_orders' => 'error.too_many_orders',
             default => 'error.generic',
         };
     }

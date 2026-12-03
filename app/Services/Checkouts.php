@@ -132,8 +132,9 @@ final class Checkouts
      */
     /**
      * @param  array<string, mixed>  $tracking  the visit behind the order (consent, click ids, cookies), for its conversions
+     * @param  array<string, string>  $client  where the order comes from, for Banij's fraud protection
      */
-    public function place(Checkout $checkout, ?string $returnUrl, array $tracking = []): array
+    public function place(Checkout $checkout, ?string $returnUrl, array $tracking = [], array $client = []): array
     {
         $quote = $checkout->quote_json;
 
@@ -164,6 +165,10 @@ final class Checkouts
 
             if ($tracking !== []) {
                 $body['tracking'] = $tracking;
+            }
+
+            if ($client !== []) {
+                $body['client'] = $client;
             }
 
             $response = $this->erp->post('/orders', $body, $checkout->idempotency_key);
