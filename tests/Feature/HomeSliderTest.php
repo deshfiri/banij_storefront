@@ -11,7 +11,6 @@ function sliderSlides(int $count): array
 {
     return array_map(static fn (int $n): array => [
         'image_url' => 'https://cdn.shop.test/slide-'.$n.'.webp',
-        'mobile_image_url' => $n === 1 ? 'https://cdn.shop.test/slide-1-phone.webp' : null,
         'link_url' => $n === 2 ? '/category/panjabi' : null,
         'title' => 'Eid sale '.$n,
     ], range(1, $count));
@@ -27,7 +26,8 @@ it('shows every slide in order, the first at once and the rest lazily, with dots
     expect($html)
         ->toContain('data-hero-slider')
         ->toContain('hero-slider is-multi')
-        ->toContain('<source media="(max-width:600px)" srcset="https://cdn.shop.test/slide-1-phone.webp">')
+        // One picture, scaled to every screen.
+        ->toContain('alt="Eid sale 1" width="1280" height="400"')
         ->toContain('href="/category/panjabi"')
         ->toContain('alt="Eid sale 3"')
         ->toContain('aria-label="Slide 2 of 3"')
@@ -66,14 +66,14 @@ it('keeps the text banner for a shop with neither slides nor a banner', function
 it('takes only safe slides: an image address on the web, a vetted link, ten at most', function () {
     $slides = Site::slides([
         ['image_url' => 'javascript:alert(1)', 'title' => 'bad image'],
-        ['image_url' => 'https://cdn.shop.test/a.webp', 'mobile_image_url' => 'data:image/png;base64,AAAA', 'link_url' => 'javascript:alert(1)', 'title' => '  Spring  '],
+        ['image_url' => 'https://cdn.shop.test/a.webp', 'link_url' => 'javascript:alert(1)', 'title' => '  Spring  '],
         ['image_url' => 'https://cdn.shop.test/b.webp', 'link_url' => 'https://elsewhere.example/sale'],
         'not a slide',
         ...array_fill(0, 12, ['image_url' => 'https://cdn.shop.test/c.webp']),
     ]);
 
     expect($slides)->toHaveCount(10)
-        ->and($slides[0])->toBe(['image' => 'https://cdn.shop.test/a.webp', 'mobile_image' => null, 'link' => null, 'alt' => 'Spring'])
+        ->and($slides[0])->toBe(['image' => 'https://cdn.shop.test/a.webp', 'link' => null, 'alt' => 'Spring'])
         ->and($slides[1]['link'])->toBe(['url' => 'https://elsewhere.example/sale', 'external' => true])
         ->and(Site::slides('nonsense'))->toBe([]);
 });

@@ -70,6 +70,7 @@ final class Checkouts
             'payment_method' => $data['payment_method'],
             'gateway' => ($data['gateway'] ?? '') !== '' ? $data['gateway'] : null,
             'customer_note' => $data['note'] !== '' ? $data['note'] : null,
+            'coupon_code' => $quote['coupon']['code'] ?? null,
             'quote_json' => $quote,
         ];
         $token ??= bin2hex(random_bytes(20));
@@ -112,7 +113,7 @@ final class Checkouts
             'items' => array_map(static fn (array $line): array => ['sku' => $line['sku'], 'quantity' => (int) $line['quantity']], $checkout->items_json),
             'payment_method' => $checkout->payment_method,
             'delivery' => ['area_id' => $shipping['area_id'] ?? null],
-        ]);
+        ] + self::couponBody((string) $checkout->coupon_code, (string) ($checkout->customer_json['phone'] ?? '')));
 
         $quote = self::normaliseQuote(is_array($response['data'] ?? null) ? $response['data'] : []);
 
@@ -131,8 +132,9 @@ final class Checkouts
      */
     /**
      * @param  array<string, mixed>  $tracking  the visit behind the order (consent, click ids, cookies), for its conversions
+     * @param  array<string, string>  $client  where the order comes from, for Banij's fraud protection
      */
-    public function place(Checkout $checkout, ?string $returnUrl, array $tracking = []): array
+    public function place(Checkout $checkout, ?string $returnUrl, array $tracking = [], array $client = []): array
     {
         $quote = $checkout->quote_json;
 
@@ -163,6 +165,10 @@ final class Checkouts
 
             if ($tracking !== []) {
                 $body['tracking'] = $tracking;
+            }
+
+            if ($client !== []) {
+                $body['client'] = $client;
             }
 
             $response = $this->erp->post('/orders', $body, $checkout->idempotency_key);
@@ -266,9 +272,32 @@ final class Checkouts
                 'grand_total' => self::claim($quote['grand_total'] ?? null, $currency),
             ],
             'payment' => $payment,
-            'coupon_code' => null,
+            'coupon_code' => $checkout->coupon_code,
             'customer_note' => $checkout->customer_note,
         ];
+    }
+
+    /**
+     * Forget a coupon the ERP no longer takes, and price the order without it.
+     * The customer sees the new total and confirms it, under a new key.
+     *
+     * @throws ErpException
+     */
+    public function withoutCoupon(Checkout $checkout): void
+    {
+        $checkout->forceFill(['coupon_code' => null, 'idempotency_key' => Signature::nonce(), 'quote_json' => null])->save();
+
+        $checkout->update(['quote_json' => ['repriced' => true] + $this->quote($checkout)]);
+    }
+
+    /**
+     * What a quote says about a coupon: nothing at all without one.
+     *
+     * @return array{coupon_code?: string, customer_mobile?: string}
+     */
+    public static function couponBody(string $coupon, string $mobile): array
+    {
+        return $coupon === '' ? [] : array_filter(['coupon_code' => $coupon, 'customer_mobile' => mb_substr(trim($mobile), 0, 32)]);
     }
 
     /**
@@ -294,12 +323,24 @@ final class Checkouts
     {
         $delivery = is_array($delivery) ? $delivery : [];
         $area = is_array($delivery['area'] ?? null) ? ($delivery['area']['code'] ?? null) : null;
+        // What a heavy order adds, when it adds anything; an older Banij does not say.
+        $weight = is_array($delivery['weight'] ?? null) && is_array($delivery['weight']['charge'] ?? null) ? $delivery['weight'] : null;
 
         return [
             'status' => ($delivery['status'] ?? null) === 'priced' ? 'priced' : 'address_required',
-            'area' => in_array($area, ['inside_dhaka', 'outside_dhaka'], true) ? $area : null,
+            'area' => in_array($area, ['inside_dhaka', 'sub_dhaka', 'outside_dhaka'], true) ? $area : null,
             'is_free' => (bool) ($delivery['is_free'] ?? false),
+            'weight' => $weight === null ? null : [
+                'kg' => self::kilograms((int) ($weight['grams'] ?? 0)),
+                'charge' => ['amount' => (string) ($weight['charge']['amount'] ?? '0.00'), 'currency' => (string) ($weight['charge']['currency'] ?? 'BDT'), 'formatted' => is_string($weight['charge']['formatted'] ?? null) ? $weight['charge']['formatted'] : null],
+            ],
         ];
+    }
+
+    /** Whole grams as kilograms: 2600 is "2.6". */
+    private static function kilograms(int $grams): string
+    {
+        return rtrim(rtrim(sprintf('%d.%03d', intdiv(max(0, $grams), 1000), max(0, $grams) % 1000), '0'), '.');
     }
 
     /**
@@ -326,11 +367,14 @@ final class Checkouts
                 'quantity' => (int) ($line['quantity'] ?? 0),
                 'unit_price' => $money($line['unit_price'] ?? null),
                 'line_total' => $money($line['line_total'] ?? null),
+                // Before any discount; an older Banij does not say.
+                'line_subtotal' => $money($line['line_subtotal'] ?? null),
                 'in_stock' => (bool) ($availability['in_stock'] ?? true),
                 'reservable' => (bool) ($availability['reservable'] ?? true),
             ];
         }
 
+        $coupon = is_array($data['coupon'] ?? null) && is_string($data['coupon']['code'] ?? null) ? $data['coupon'] : null;
         $payment = is_array($data['payment'] ?? null) ? $data['payment'] : [];
         $cod = is_array($payment['cod'] ?? null) ? $payment['cod'] : [];
 
@@ -339,6 +383,7 @@ final class Checkouts
             'items' => $items,
             'subtotal' => $money($data['subtotal'] ?? null),
             'discount' => $money($data['discount'] ?? null),
+            'coupon' => $coupon === null ? null : ['code' => $coupon['code']],
             'shipping' => $money($data['shipping'] ?? null),
             'tax' => $money($data['tax'] ?? null),
             'tax_included' => $money($data['tax_included'] ?? null),
@@ -363,8 +408,8 @@ final class Checkouts
         $authoritative = is_array($details['authoritative'] ?? null) ? $details['authoritative'] : [];
         $quote = self::normaliseQuote(['currency' => $currency] + $authoritative);
 
-        // What the revision does not carry (the COD terms, availability) is kept.
-        foreach (['cod_eligible', 'cod_maximum', 'tax_included'] as $keep) {
+        // What the revision does not carry (the COD terms, availability, the coupon) is kept.
+        foreach (['cod_eligible', 'cod_maximum', 'tax_included', 'coupon'] as $keep) {
             if ($quote[$keep] === null || $quote[$keep] === true) {
                 $quote[$keep] = $previous[$keep] ?? $quote[$keep];
             }

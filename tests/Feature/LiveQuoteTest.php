@@ -122,6 +122,27 @@ describe('the checkout quote for the chosen area', function () {
             ->and($response->json('grand_total'))->toBe('৳5,110.00');
     });
 
+    it('prices Sub-Dhaka for an area of the new list, and says what the weight added', function () {
+        $quote = FakeErp::quoteData(2, area: 'sub_dhaka', shipping: '140.00');
+        $quote['delivery']['weight'] = ['grams' => 2600, 'included_grams' => 1000, 'extra_kg' => 2, 'per_kg' => FakeErp::moneyBody('20.00'), 'charge' => FakeErp::moneyBody('40.00')];
+        $erp = FakeErp::shop()->on('POST /checkout/quote', fn () => [200, ['data' => $quote]]);
+
+        $response = storefrontPostJson($this, '/checkout/quote', ['area_id' => 'area:26:a1b2c3'], storefrontBasket())->assertOk();
+
+        $response->assertJsonPath('ready', true)->assertJsonPath('grand_total', '৳5,120.00');
+        expect($response->json('totals_html'))->toContain('Sub-Dhaka')->toContain('৳140.00')->toContain('Includes ৳40.00 for 2.6 kg')
+            ->and($erp->calls('POST', '/checkout/quote')[0]['body']['delivery'])->toBe(['area_id' => 'area:26:a1b2c3']);
+    });
+
+    it('shows no weight line when Banij sends no weight charge', function (mixed $weight) {
+        $quote = FakeErp::quoteData(2, area: 'inside_dhaka', shipping: '80.00');
+        $quote['delivery']['weight'] = $weight;
+        FakeErp::shop()->on('POST /checkout/quote', fn () => [200, ['data' => $quote]]);
+
+        expect(storefrontPostJson($this, '/checkout/quote', ['area_id' => 'area:26:1'], storefrontBasket())->assertOk()->json('totals_html'))
+            ->not->toContain('co-weight');
+    })->with([null, 'x', [['grams' => 400, 'charge' => null]]]);
+
     it('says Free delivery when the rate is zero', function () {
         FakeErp::shop()->on('POST /checkout/quote', fn () => [200, ['data' => FakeErp::quoteData(2, area: 'inside_dhaka', shipping: '0.00')]]);
 
@@ -138,7 +159,7 @@ describe('the checkout quote for the chosen area', function () {
         $response = storefrontPostJson($this, '/checkout/quote', ['area_id' => 'division:-:30'], storefrontBasket())->assertOk();
 
         $response->assertJsonPath('ready', false)->assertJsonPath('grand_total', null);
-        expect($response->json('totals_html'))->toContain('Please select your District')
+        expect($response->json('totals_html'))->toContain('Please select your District and Area')
             ->and($erp->calls('POST', '/checkout/quote')[0]['body'])->not->toHaveKey('delivery');
     });
 
@@ -158,7 +179,7 @@ describe('the checkout quote for the chosen area', function () {
         storefrontPostJson($this, '/checkout/quote', ['area_id' => 'district:99:999'], storefrontBasket())
             ->assertStatus(422)
             ->assertJsonPath('ready', false)
-            ->assertJsonPath('message', 'We could not find that delivery area. Please choose your district again.');
+            ->assertJsonPath('message', 'We could not find that delivery area. Please choose your district and area again.');
     });
 
     it('fails closed when the delivery charge is not configured', function () {
@@ -189,7 +210,7 @@ describe('placing the checkout details', function () {
 
         storefrontPost($this, '/checkout', storefrontDetails(['area_id' => '']), [], [Basket::COOKIE => storefrontBasket()])
             ->assertRedirect('/checkout')
-            ->assertSessionHasErrors(['area_id' => 'Please choose your district so we can work out the delivery charge.']);
+            ->assertSessionHasErrors(['area_id' => 'Please choose your district and area so we can work out the delivery charge.']);
     });
 });
 

@@ -71,6 +71,8 @@ final class Site
                 'banner_link' => self::bannerLink($branding['banner_link_url'] ?? null),
                 'tagline' => is_string($branding['tagline'] ?? null) ? $branding['tagline'] : null,
                 'about' => is_string($branding['about'] ?? null) ? $branding['about'] : null,
+                // The same text with its formatting; an older Banij sends only the words.
+                'about_html' => is_string($branding['about_html'] ?? null) ? $branding['about_html'] : null,
                 'favicon_url' => is_string($branding['favicon_url'] ?? null) ? $branding['favicon_url'] : null,
                 // The home page slider, managed in Banij (in order); empty: the single banner.
                 'slides' => self::slides($branding['slides'] ?? null),
@@ -98,6 +100,10 @@ final class Site
                 'enabled' => (bool) ($cod['enabled'] ?? false),
                 'maximum' => is_array($cod['maximum'] ?? null) ? $cod['maximum'] : null,
             ],
+            // Whether this Banij takes coupon codes at all; an older one never says.
+            // The box is shown even while the shop has no coupon running: Banij
+            // answers every code, and the customer always finds the box in one place.
+            'coupons' => array_key_exists('coupons', $checkout),
             // Whether a cash-on-delivery customer confirms with an SMS code. Only
             // what the ERP said: when it is silent (an older ERP) the code is asked for.
             'sms_verification_required' => (bool) ($checkout['sms_verification_required'] ?? true),
@@ -106,10 +112,10 @@ final class Site
 
     /**
      * The home page slides, in the order Banij keeps them: each with its image,
-     * an optional phone-sized image, an optional link (vetted like the banner's)
-     * and its alt text. A slide without a usable image is left out; ten at most.
+     * an optional link (vetted like the banner's) and its alt text. A slide
+     * without a usable image is left out; ten at most.
      *
-     * @return list<array{image: string, mobile_image: string|null, link: array{url: string, external: bool}|null, alt: string}>
+     * @return list<array{image: string, link: array{url: string, external: bool}|null, alt: string}>
      */
     public static function slides(mixed $value): array
     {
@@ -128,7 +134,6 @@ final class Site
 
             $slides[] = [
                 'image' => $image,
-                'mobile_image' => self::imageUrl($slide['mobile_image_url'] ?? null),
                 'link' => self::bannerLink($slide['link_url'] ?? null),
                 'alt' => is_string($slide['title'] ?? null) ? mb_substr(trim($slide['title']), 0, 160) : '',
             ];

@@ -43,7 +43,9 @@ it('signs the way the contract does: HMAC-SHA256 over a fixed canonical string',
             ->and(Signature::sign('s3cret', $canonical))->toBe(hash_hmac('sha256', $expectedCanonical[$index], 's3cret'));
     }
 
-    expect(Signature::authorization('wsk_K', 'abc'))->toBe('Feriwala-HMAC-SHA256 Credential=wsk_K, Signature=abc');
+    expect(Signature::authorization('wsk_K', 'abc'))->toBe('Banij-HMAC-SHA256 Credential=wsk_K, Signature=abc')
+        // The earlier name, for a Banij server not updated yet.
+        ->and(Signature::authorization('wsk_K', 'abc', legacy: true))->toBe('Feriwala-HMAC-SHA256 Credential=wsk_K, Signature=abc');
 });
 
 it('makes version-4 uuid nonces that do not repeat', function () {

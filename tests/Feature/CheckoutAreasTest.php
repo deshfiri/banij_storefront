@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Checkout;
+use App\Services\ApiCache;
 use App\Services\Basket;
 use Tests\Support\FakeErp;
 
@@ -38,12 +39,68 @@ it('refuses a parent that is not an area id, without asking the ERP', function (
     expect($erp->calls('GET', '/delivery/areas'))->toBe([]);
 })->with(['../etc', 'division:-', 'division:-:3:9', 'DIVISION:-:3', "district:3:26'--"]);
 
-it('draws the checkout page with its three area selects and the ERP\'s own figures', function () {
+it('lists the districts, and the areas of one of them, asking the ERP once', function () {
+    $erp = FakeErp::shop()
+        ->on('GET /delivery/districts', fn () => [200, ['data' => [['id' => 'district:30:26', 'name' => ['en' => 'Dhaka', 'bn' => 'ঢাকা'], 'aliases' => []]]]])
+        ->on('GET /delivery/district-areas', fn () => [200, ['data' => [['id' => 'area:26:1', 'name' => ['en' => 'Savar', 'bn' => 'Savar'], 'aliases' => [], 'replaces' => 'upazila:26:301']]]]);
+
+    foreach ([1, 2] as $_) {
+        $this->getJson('/api/districts')->assertOk()->assertJsonPath('data.0.id', 'district:30:26');
+        $this->getJson('/api/district-areas?district='.urlencode('district:30:26'))->assertOk()->assertJsonPath('data.0.replaces', 'upazila:26:301');
+    }
+
+    expect($erp->calls('GET', '/delivery/districts'))->toHaveCount(1)
+        ->and($erp->calls('GET', '/delivery/district-areas'))->toHaveCount(1)
+        ->and($erp->calls('GET', '/delivery/district-areas')[0]['query'])->toContain('district=district%3A30%3A26');
+});
+
+it('answers with no districts for an older Banij that has no such list, so the older selects are used', function () {
+    FakeErp::shop()->on('GET /delivery/districts', fn () => [404, ['error' => ['code' => 'not_found', 'message' => 'x']]]);
+
+    $this->getJson('/api/districts')->assertOk()->assertExactJson(['data' => []]);
+});
+
+it('does not keep a failed district list', function () {
+    $up = false;
+    FakeErp::shop()->on('GET /delivery/districts', function () use (&$up) {
+        return $up ? [200, ['data' => [['id' => 'district:30:26', 'name' => ['en' => 'Dhaka']]]]] : [503, ['error' => ['code' => 'unavailable', 'message' => 'down']]];
+    });
+
+    $this->getJson('/api/districts')->assertStatus(503);
+    $up = true;
+    $this->getJson('/api/districts')->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('refuses a district that is not a district id, without asking the ERP', function (string $district) {
+    $erp = FakeErp::shop();
+
+    $this->getJson('/api/district-areas?district='.urlencode($district))->assertStatus(422)->assertJson(['data' => []]);
+
+    expect($erp->calls('GET', '/delivery/district-areas'))->toBe([]);
+})->with(['', '../etc', 'division:-:3', "district:3:26'--", 'area:26:1']);
+
+it('reads the places again after Banij says the delivery settings changed', function () {
+    $erp = FakeErp::shop()->on('GET /delivery/districts', fn () => [200, ['data' => [['id' => 'district:30:26', 'name' => ['en' => 'Dhaka']]]]]);
+    $this->getJson('/api/districts')->assertOk();
+
+    app(ApiCache::class)->forgetTag(ApiCache::AREAS);
+    $this->getJson('/api/districts')->assertOk();
+    expect($erp->calls('GET', '/delivery/districts'))->toHaveCount(2);
+
+    $body = json_encode(['event' => 'website.updated', 'occurred_at' => gmdate('c'), 'website_id' => 'wsk_TEST', 'data' => []]);
+    $this->call('POST', '/webhooks/banij-api', [], [], [], storefrontSignedWebhook($body, secret: (string) config('storefront.webhook_secret'), event: 'website.updated')[1] + ['CONTENT_TYPE' => 'application/json'], $body)->assertSuccessful();
+    $this->getJson('/api/districts')->assertOk();
+    expect($erp->calls('GET', '/delivery/districts'))->toHaveCount(3);
+});
+
+it('draws the checkout page with its District and Area boxes, the older three selects kept and the ERP\'s own figures', function () {
     FakeErp::shop()->on('POST /checkout/quote', fn () => [200, ['data' => FakeErp::quoteData(2)]]);
 
     $html = storefrontGet($this, '/checkout', [], [Basket::COOKIE => storefrontBasket()])->assertOk()->getContent();
 
     expect($html)
+        ->toContain('id="place-district"')
+        ->toContain('id="place-area"')
         ->toContain('id="area-division"')
         ->toContain('id="area-district"')
         ->toContain('id="area-upazila"')
@@ -62,7 +119,7 @@ it('asks for the district, and shows no total, while the ERP has no area to pric
 
     expect($html)
         ->toContain('৳4,980.00')
-        ->toContain('Please select your District')
+        ->toContain('Please select your District and Area')
         ->not->toContain('co-grand')
         ->not->toContain('৳5,040.00');
 });

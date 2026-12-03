@@ -109,6 +109,8 @@ final class Webhooks
 
         if (str_starts_with($event, 'website.')) {
             $this->cache->forgetTag(Site::TAG);
+            // Delivery zones and areas are announced the same way.
+            $this->cache->forgetTag(ApiCache::AREAS);
             $this->cache->forgetTag(Catalog::TAG);
 
             return;

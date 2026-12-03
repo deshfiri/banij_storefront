@@ -140,25 +140,7 @@
                 </div>
                 <div class="ck-sect-sep" role="presentation"></div>
 
-                <div class="co-areas" data-areas data-area-path="{{ json_encode($areaPath) }}" hidden>
-                    <p class="co-help">{{ t('checkout.area_help') }}</p>
-                    <div class="co-row co-row-3">
-                        <div class="co-field co-select">
-                            <label for="area-division">{{ t('checkout.division') }}</label>
-                            <select id="area-division" data-level="0"><option value="">{{ t('checkout.choose') }}</option></select>
-                        </div>
-                        <div class="co-field co-select">
-                            <label for="area-district">{{ t('checkout.district') }}</label>
-                            <select id="area-district" data-level="1" disabled><option value="">{{ t('checkout.choose') }}</option></select>
-                        </div>
-                        <div class="co-field co-select">
-                            <label for="area-upazila">{{ t('checkout.upazila') }}</label>
-                            <select id="area-upazila" data-level="2" disabled><option value="">{{ t('checkout.choose') }}</option></select>
-                        </div>
-                    </div>
-                </div>
-                <input type="hidden" name="area_id" id="area_id" value="{{ old('area_id', $prefill['area_id'] ?? '') }}">
-                <input type="hidden" name="area_path" id="area_path" value="{{ $areaPath ? json_encode($areaPath) : '' }}">
+                @include('partials.place-picker', ['areaId' => old('area_id', $prefill['area_id'] ?? ''), 'areaPath' => $areaPath])
                 <p class="co-error" id="err-area_id" role="alert" data-area-error data-required="{{ t('checkout.error.area') }}" @if (! $errors->has('area_id')) hidden @endif>{{ $errors->first('area_id') }}</p>
 
                 <div class="co-field">
@@ -251,6 +233,28 @@
                         @include('checkout.order-items')
                     </ul>
                 </div>
+
+                {{-- Coupon: a section of its own, as DF Commerce draws it. With a code
+                     taken, the box gives way to the code, what it saves and an ✕. --}}
+                @if ($coupons && $pending === null && $items !== [])
+                    @php($couponValue = (string) old('coupon_code', $prefill['coupon_code'] ?? ''))
+                    <div class="ck-side-sect co-coupon" data-coupon data-empty="{{ t('coupon.empty') }}" data-applied="{{ t('coupon.applied') }}" data-removed="{{ t('coupon.removed') }}">
+                        <label class="ck-coupon-h" for="coupon_code">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7" stroke-width="3"/></svg>
+                            {{ t('coupon.label') }}
+                        </label>
+                        <div class="ck-coupon-row" data-coupon-row>
+                            <input id="coupon_code" name="coupon_code" form="checkout-form" type="text" value="{{ $couponValue }}" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="{{ t('coupon.placeholder') }}" aria-describedby="coupon-status">
+                            <button type="button" class="ck-apply" data-coupon-apply hidden>{{ t('coupon.apply') }}</button>
+                        </div>
+                        <div class="ck-coupon-on" data-coupon-on hidden>
+                            <span class="ck-coupon-tag" data-coupon-tag></span>
+                            <span class="ck-coupon-save" data-coupon-save></span>
+                            <button type="button" class="ck-coupon-x" data-coupon-remove aria-label="{{ t('coupon.remove') }}">✕</button>
+                        </div>
+                        <p id="coupon-status" class="co-coupon-status @error('coupon_code') is-error @enderror" role="status" data-coupon-status @if (! $errors->has('coupon_code')) hidden @endif>{{ $errors->first('coupon_code') }}</p>
+                    </div>
+                @endif
 
                 {{-- Order summary: replaced with the ERP's fresh figures when the area changes. --}}
                 <div class="ck-side-sect">

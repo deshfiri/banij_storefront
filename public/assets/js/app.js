@@ -722,12 +722,286 @@
         syncGateways();
     }
 
-    // Delivery area: division → district → upazila, each fetched from our own
-    // endpoint (which holds the credentials). Required: the district chosen
-    // decides the delivery charge (D37).
+    // Where the order goes: District, then Area, both searchable, from our own
+    // endpoint (which holds the credentials). Required: the area chosen decides
+    // the delivery charge. A shop on an older Banij has no such list, and uses
+    // the division → district → upazila selects instead.
+    var place = document.querySelector('[data-place]');
     var areas = document.querySelector('[data-areas]');
 
-    if (areas && window.fetch) {
+    var placeName = function (item) {
+        return (item.name && (item.name[document.documentElement.lang] || item.name.en)) || item.id;
+    };
+
+    // Letters and digits only, so "Amin-Bazar" is found by "aminbazar".
+    var plainText = function (text) {
+        return String(text || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+    };
+
+    /** A text box that finds one of a list: typing, arrow keys, Enter and Escape. */
+    var combo = function (root, onChoose) {
+        var input = root.querySelector('input');
+        var list = root.querySelector('ul');
+        var items = [];
+        var shown = [];
+        var chosen = null;
+        var active = -1;
+        var waiting = false;
+
+        var close = function () {
+            list.hidden = true;
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
+            input.value = chosen ? placeName(chosen) : '';
+        };
+
+        var mark = function (index) {
+            var options = list.querySelectorAll('[role="option"]');
+            active = options.length ? Math.max(0, Math.min(index, options.length - 1)) : -1;
+            options.forEach(function (option, at) {
+                option.setAttribute('aria-selected', at === active ? 'true' : 'false');
+            });
+
+            if (active >= 0) {
+                input.setAttribute('aria-activedescendant', options[active].id);
+                // Inside the list only: the page itself stays where it is.
+                var top = options[active].offsetTop;
+                var bottom = top + options[active].offsetHeight;
+                if (top < list.scrollTop) {
+                    list.scrollTop = top;
+                } else if (bottom > list.scrollTop + list.clientHeight) {
+                    list.scrollTop = bottom - list.clientHeight;
+                }
+            }
+        };
+
+        var draw = function (term) {
+            var wanted = plainText(term);
+            shown = wanted === '' ? items : items.filter(function (item) {
+                return [item.name && item.name.en, item.name && item.name.bn].concat(item.aliases || []).some(function (word) {
+                    return plainText(word).indexOf(wanted) !== -1;
+                });
+            });
+
+            list.textContent = '';
+            shown.forEach(function (item, at) {
+                var option = document.createElement('li');
+                option.id = list.id + '-' + at;
+                option.setAttribute('role', 'option');
+                option.textContent = placeName(item);
+                list.appendChild(option);
+            });
+
+            if (shown.length === 0) {
+                var nothing = document.createElement('li');
+                nothing.className = 'co-combo-none';
+                nothing.textContent = place.getAttribute(waiting ? 'data-loading' : 'data-none');
+                list.appendChild(nothing);
+            }
+
+            list.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
+            mark(wanted === '' && chosen ? shown.indexOf(chosen) : 0);
+        };
+
+        var choose = function (item) {
+            var changed = item !== chosen;
+            chosen = item;
+            close();
+            if (changed) {
+                onChoose(item);
+            }
+        };
+
+        var open = function () {
+            if (list.hidden && !input.disabled) {
+                draw('');
+                input.select();
+            }
+        };
+
+        input.addEventListener('click', open);
+        input.addEventListener('focus', function () {
+            input.select();
+        });
+        input.addEventListener('input', function () {
+            draw(input.value);
+        });
+        input.addEventListener('blur', close);
+        input.addEventListener('keydown', function (event) {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                if (list.hidden) {
+                    open();
+                } else {
+                    mark(active + (event.key === 'ArrowDown' ? 1 : -1));
+                }
+            } else if (event.key === 'Enter') {
+                // Chooses; never sends the form.
+                event.preventDefault();
+                if (!list.hidden && shown[active]) {
+                    choose(shown[active]);
+                } else {
+                    open();
+                }
+            } else if (event.key === 'Escape') {
+                close();
+            }
+        });
+        // Before the box loses focus, so the choice is not lost with it.
+        list.addEventListener('mousedown', function (event) {
+            event.preventDefault();
+        });
+        list.addEventListener('click', function (event) {
+            var option = event.target.closest('[role="option"]');
+            if (option) {
+                choose(shown[Array.prototype.indexOf.call(list.children, option)]);
+            }
+        });
+
+        return {
+            fill: function (next) {
+                items = next;
+                waiting = false;
+                chosen = null;
+                input.value = '';
+                input.disabled = next.length === 0;
+                input.placeholder = next.length ? place.getAttribute('data-search') : place.getAttribute('data-district-first');
+                root.classList.remove('is-loading');
+                if (!list.hidden) {
+                    draw('');
+                }
+            },
+            wait: function () {
+                items = [];
+                waiting = true;
+                chosen = null;
+                input.value = '';
+                input.disabled = true;
+                input.placeholder = place.getAttribute('data-loading');
+                root.classList.add('is-loading');
+            },
+            set: function (item) {
+                chosen = item || null;
+                close();
+            },
+        };
+    };
+
+    var readList = function (url) {
+        return fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+            .then(function (response) {
+                return response.ok ? response.json() : { data: [] };
+            })
+            .then(function (body) {
+                return Array.isArray(body.data) ? body.data : [];
+            })
+            .catch(function () {
+                return [];
+            });
+    };
+
+    /** District → Area. `districts` is already here; false when it is empty. */
+    var startPlace = function (districts) {
+        var hidden = document.getElementById('area_id');
+        var pathField = document.getElementById('area_path');
+        var districtText = document.getElementById('district');
+        var cityText = document.getElementById('city');
+        var fallback = document.querySelector('[data-area-fallback]');
+        var savedArea = hidden.value;
+        var savedDistrict = districtText ? districtText.value : '';
+        var savedPath = [];
+        var district = null;
+        var ticket = 0;
+
+        try {
+            savedPath = JSON.parse(areas.getAttribute('data-area-path') || '[]') || [];
+        } catch (error) {
+            savedPath = [];
+        }
+
+        var tell = function (area) {
+            hidden.value = area ? area.id : '';
+            if (pathField) {
+                pathField.value = area ? JSON.stringify([district.id, area.id]) : '';
+            }
+            // The address keeps the names, as the customer read them.
+            if (districtText) {
+                districtText.value = district ? placeName(district) : '';
+            }
+            if (cityText) {
+                cityText.value = area ? placeName(area) : '';
+            }
+            hidden.dispatchEvent(new CustomEvent('areachange', { bubbles: true }));
+        };
+
+        var areaBox = combo(place.querySelector('[data-combo="area"]'), tell);
+
+        var useDistrict = function (chosen, wanted) {
+            var mine = ++ticket;
+            district = chosen;
+            areaBox.wait();
+
+            return readList('/api/district-areas?district=' + encodeURIComponent(chosen.id)).then(function (list) {
+                if (mine !== ticket) {
+                    return;
+                }
+
+                // Not read: choosing the district again tries again.
+                if (list.length === 0) {
+                    districtBox.set(null);
+                    district = null;
+                }
+
+                areaBox.fill(list);
+
+                // An address saved before: the same area, or the one that
+                // stands for the place the older list called by another id.
+                var same = wanted && list.find(function (area) {
+                    return wanted.indexOf(area.id) !== -1 || (area.replaces && wanted.indexOf(area.replaces) !== -1);
+                });
+
+                if (same) {
+                    areaBox.set(same);
+                }
+
+                tell(same || null);
+            });
+        };
+
+        var districtBox = combo(place.querySelector('[data-combo="district"]'), function (chosen) {
+            useDistrict(chosen, null);
+            tell(null);
+        });
+
+        districtBox.fill(districts);
+        areaBox.fill([]);
+        place.hidden = false;
+        if (fallback) {
+            fallback.hidden = true;
+        }
+
+        hidden.value = '';
+        if (pathField) {
+            pathField.value = '';
+        }
+
+        var ids = savedPath.concat(savedArea ? [savedArea] : []);
+        var before = districts.find(function (item) {
+            return ids.indexOf(item.id) !== -1;
+        }) || districts.find(function (item) {
+            return savedDistrict !== '' && [item.name.en, item.name.bn].concat(item.aliases || []).some(function (word) {
+                return plainText(word) === plainText(savedDistrict);
+            });
+        });
+
+        if (before) {
+            districtBox.set(before);
+            useDistrict(before, ids);
+        }
+    };
+
+    var startOlderAreas = function () {
         var selects = areas.querySelectorAll('select');
         var hidden = document.getElementById('area_id');
         var district = document.getElementById('district');
@@ -911,10 +1185,20 @@
                 restore(saved);
             }
         });
+    };
+
+    if (place && areas && window.fetch) {
+        readList('/api/districts').then(function (districts) {
+            if (districts.length) {
+                startPlace(districts);
+            } else {
+                startOlderAreas();
+            }
+        });
     }
 
-    // Checkout: the delivery charge is the ERP's, for the district chosen
-    // (Inside or Outside Dhaka). Every change of area asks for fresh figures;
+    // Checkout: the delivery charge is the ERP's, for the zone of the area
+    // chosen. Every change of area asks for fresh figures;
     // the customer can go on only on a complete, current quote.
     var quoteForm = document.querySelector('form[data-quote-url]');
     var areaField = document.getElementById('area_id');
@@ -930,6 +1214,62 @@
         var checkoutBlock = quoteForm.querySelector('[data-checkout-block]');
         var summaryBox = document.querySelector('.co-summary');
         var ready = false;
+
+        // A coupon is applied by its own button, then sent with every quote.
+        // The ERP says whether it is taken; a code it refuses is let go.
+        var couponBox = document.querySelector('[data-coupon]');
+        var couponField = couponBox ? couponBox.querySelector('[name="coupon_code"]') : null;
+        var couponButton = couponBox ? couponBox.querySelector('[data-coupon-apply]') : null;
+        var couponRow = couponBox ? couponBox.querySelector('[data-coupon-row]') : null;
+        var couponOn = couponBox ? couponBox.querySelector('[data-coupon-on]') : null;
+        var couponStatus = couponBox ? couponBox.querySelector('[data-coupon-status]') : null;
+        var coupon = { applied: '', refused: '', told: '' };
+
+        // A message as DF Commerce says it: a toast.
+        var sayCoupon = function (type, attribute, message) {
+            window.sfToast(type, message || (attribute ? couponBox.getAttribute(attribute) : ''));
+        };
+
+        var typedCoupon = function () {
+            return couponField ? couponField.value.trim().toUpperCase() : '';
+        };
+
+        // `saves` is what a taken code takes off: the box gives way to the code.
+        var drawCoupon = function (message, isError, saves) {
+            var taken = !!saves;
+            couponField.readOnly = coupon.applied !== '';
+            couponBox.classList.toggle('is-applied', taken);
+            couponRow.hidden = taken;
+            couponOn.hidden = !taken;
+            couponOn.querySelector('[data-coupon-tag]').textContent = taken ? coupon.applied : '';
+            couponOn.querySelector('[data-coupon-save]').textContent = taken ? '− ' + saves : '';
+            couponStatus.textContent = message || '';
+            couponStatus.hidden = !message;
+            couponStatus.classList.toggle('is-error', !!isError);
+        };
+
+        var answerCoupon = function (ok, data) {
+            if (!couponBox || !coupon.applied || !ok) {
+                return;
+            }
+
+            if (data.coupon) {
+                coupon.applied = couponField.value = data.coupon;
+                drawCoupon('', false, data.coupon_saves || ' ');
+
+                // Said once, not again with every new price.
+                if (coupon.told !== coupon.applied) {
+                    coupon.told = coupon.applied;
+                    sayCoupon('success', 'data-applied');
+                }
+            } else {
+                coupon.refused = coupon.applied;
+                coupon.applied = '';
+                coupon.told = '';
+                drawCoupon(data.coupon_error || '', true);
+                sayCoupon('error', '', data.coupon_error || '');
+            }
+        };
 
         var lock = function (locked) {
             submitButtons(quoteForm).forEach(function (button) {
@@ -947,6 +1287,7 @@
 
         var show = function (ok, data) {
             setBusy(false);
+            answerCoupon(ok, data);
             ready = !!(ok && data.ready);
             offer.value = ready ? data.offer : '';
 
@@ -988,10 +1329,70 @@
             freshFigures(
                 quoteState,
                 quoteForm.getAttribute('data-quote-url'),
-                { _token: csrf(quoteForm), area_id: areaField.value, payment_method: payment ? payment.value : '' },
+                {
+                    _token: csrf(quoteForm),
+                    area_id: areaField.value,
+                    payment_method: payment ? payment.value : '',
+                    coupon_code: coupon.applied,
+                    phone: coupon.applied && phoneField ? phoneField.value : '',
+                },
                 show,
             );
         };
+
+        var phoneField = quoteForm.querySelector('[name="phone"]');
+
+        var applyCoupon = function () {
+            coupon.refused = '';
+            coupon.applied = typedCoupon();
+            drawCoupon('', false);
+            requote();
+        };
+
+        if (couponBox) {
+            couponButton.hidden = false;
+            coupon.applied = typedCoupon();
+            couponButton.addEventListener('click', function () {
+                if (coupon.applied) {
+                    return;
+                }
+
+                if (typedCoupon()) {
+                    applyCoupon();
+                } else {
+                    sayCoupon('warning', 'data-empty');
+                    couponField.focus();
+                }
+            });
+            couponOn.querySelector('[data-coupon-remove]').addEventListener('click', function () {
+                coupon.applied = '';
+                couponField.value = '';
+                coupon.told = '';
+                drawCoupon('', false);
+                sayCoupon('info', 'data-removed');
+                requote();
+                couponField.focus();
+            });
+            couponField.addEventListener('keydown', function (event) {
+                // Enter applies the code; it does not place the order.
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+
+                    if (!coupon.applied && typedCoupon()) {
+                        applyCoupon();
+                    }
+                }
+            });
+
+            // A coupon may be limited per customer, who is known by the number.
+            if (phoneField) {
+                phoneField.addEventListener('change', function () {
+                    if (coupon.applied) {
+                        requote();
+                    }
+                });
+            }
+        }
 
         areaField.addEventListener('areachange', requote);
         quoteForm.querySelectorAll('input[name="payment_method"]').forEach(function (option) {
@@ -1013,6 +1414,15 @@
                     if (areaError && !areaField.value) {
                         areaError.textContent = areaError.getAttribute('data-required') || '';
                         areaError.hidden = !areaError.textContent;
+                    }
+                } else if (couponField && !coupon.applied && typedCoupon()) {
+                    // Typed but not applied: try it first. Refused already: leave it out.
+                    if (typedCoupon() === coupon.refused) {
+                        couponField.value = '';
+                    } else {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        applyCoupon();
                     }
                 }
             },

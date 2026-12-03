@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class ApiCache
 {
+    /** Tag: everything kept about where an order can go. Dropped when Banij says it changed. */
+    public const AREAS = 'areas';
+
     /**
      * @template T of array<array-key, mixed>
      *

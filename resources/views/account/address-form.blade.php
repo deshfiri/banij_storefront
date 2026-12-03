@@ -38,26 +38,11 @@
                 </div>
             </div>
 
-            {{-- The delivery area, chosen as at checkout: division → district → upazila. --}}
-            <div class="co-areas" data-areas data-area-path="{{ json_encode(old('area_path') ? (\App\Models\CustomerAddress::areaPath(old('area_path')) ?? []) : ($address?->area_path ?? [])) }}" hidden>
-                <p class="co-help">{{ t('checkout.area_help') }}</p>
-                <div class="co-row co-row-3">
-                    <div class="co-field co-select">
-                        <label for="area-division">{{ t('checkout.division') }}</label>
-                        <select id="area-division" data-level="0"><option value="">{{ t('checkout.choose') }}</option></select>
-                    </div>
-                    <div class="co-field co-select">
-                        <label for="area-district">{{ t('checkout.district') }}</label>
-                        <select id="area-district" data-level="1" disabled><option value="">{{ t('checkout.choose') }}</option></select>
-                    </div>
-                    <div class="co-field co-select">
-                        <label for="area-upazila">{{ t('checkout.upazila') }}</label>
-                        <select id="area-upazila" data-level="2" disabled><option value="">{{ t('checkout.choose') }}</option></select>
-                    </div>
-                </div>
-            </div>
-            <input type="hidden" name="area_id" id="area_id" value="{{ old('area_id', $address?->area_id) }}">
-            <input type="hidden" name="area_path" id="area_path" value="{{ old('area_path', $address?->area_path ? json_encode($address->area_path) : '') }}">
+            {{-- Chosen as at checkout. --}}
+            @include('partials.place-picker', [
+                'areaId' => old('area_id', $address?->area_id),
+                'areaPath' => old('area_path') ? (\App\Models\CustomerAddress::areaPath(old('area_path')) ?? []) : ($address?->area_path ?? []),
+            ])
             @include('auth._error', ['field' => 'city'])
 
             <div class="auth-field">

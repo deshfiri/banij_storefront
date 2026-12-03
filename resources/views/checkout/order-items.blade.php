@@ -9,6 +9,8 @@
             <span class="ck-order-name">{{ $line['name'] }}</span>
             <span class="ck-order-each">@if ($line['variant'] !== null){{ $line['variant'] }} · @endif @if ($price !== null && $price['unit_price'] !== null){{ money($price['unit_price']) }} {{ t('cart.each') }}@endif</span>
         </span>
-        @if ($price !== null && $price['line_total'] !== null)<span class="ck-order-line">{{ money($price['line_total']) }}</span>@endif
+        {{-- Before the discount, which the summary below takes off once. --}}
+        @php $lineMoney = $price['line_subtotal'] ?? $price['line_total'] ?? null; @endphp
+        @if ($lineMoney !== null)<span class="ck-order-line">{{ money($lineMoney) }}</span>@endif
     </li>
 @endforeach
