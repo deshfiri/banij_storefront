@@ -4,12 +4,14 @@ use Tests\Support\FakeErp;
 
 beforeEach(fn () => FakeErp::shop([FakeErp::productBody('cotton-panjabi')]));
 
-it('has the three policy pages, with the shop in them', function (string $url, string $title, string $line) {
+it('has the three policy pages, and says a page is coming until Banij sends its words', function (string $url, string $title, string $demo) {
     expect($this->get($url)->assertOk()->getContent())
         ->toContain($title)
-        ->toContain($line)
         ->toContain('Test Shop')
-        ->toContain('hello@shop.test');
+        ->toContain('This page is coming soon')
+        ->toContain(route('contact'))
+        // The demo wording the storefront once had is gone for good.
+        ->not->toContain($demo);
 })->with([
     ['/privacy-policy', 'Privacy Policy', 'We do not sell your personal information'],
     ['/terms-of-service', 'Terms of Service', 'Prices are shown in Bangladeshi Taka'],
@@ -18,7 +20,8 @@ it('has the three policy pages, with the shop in them', function (string $url, s
 
 it('shows the policy pages in Bangla', function () {
     expect($this->withUnencryptedCookies(['sf_locale' => 'bn'])->get('/privacy-policy')->assertOk()->getContent())
-        ->toContain('গোপনীয়তা নীতি')->toContain('আমরা আপনার ব্যক্তিগত তথ্য কারো কাছে বিক্রি করি না');
+        ->toContain('গোপনীয়তা নীতি')->toContain('এই পাতা শিগগিরই আসছে')
+        ->not->toContain('আমরা আপনার ব্যক্তিগত তথ্য কারো কাছে বিক্রি করি না');
 });
 
 it('links the policies from the footer, five links at most a column', function () {

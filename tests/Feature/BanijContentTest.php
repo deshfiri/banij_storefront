@@ -14,8 +14,9 @@ it('shows the policy text Banij keeps for every website, with this shop filled i
         ->toContain('Test Shop keeps your details safe.')->toContain('Write to hello@shop.test · 01700000000.')
         ->not->toContain(':shop')->not->toContain('We do not sell your personal information');
 
-    // A page Banij has nothing for keeps the standard wording.
-    expect($this->get('/terms-of-service')->assertOk()->getContent())->toContain('Prices are shown in Bangladeshi Taka');
+    // A page Banij has nothing for says it is coming: no made-up wording.
+    expect($this->get('/terms-of-service')->assertOk()->getContent())
+        ->toContain('This page is coming soon')->not->toContain('Prices are shown in Bangladeshi Taka');
 });
 
 it('shows the Bangla wording to a Bangla visitor, and the English one when there is no Bangla', function () {
@@ -70,8 +71,34 @@ it('shows a policy written with formatting, cleaned again, with the shop filled 
 
     $html = $this->get('/privacy-policy')->assertOk()->getContent();
 
-    expect($html)->toContain('<h2>Your data</h2>')
+    expect($html)->toContain('<h2 id="part-1">Your data</h2>')
         ->toContain('<strong>Mitu &amp; Co &lt;Shop&gt;</strong> keeps it safe.')
         ->toContain('<li>Never sold</li>')
         ->not->toContain('onerror')->not->toContain('javascript:alert')->not->toContain('<Shop>');
+});
+
+it('lists the main headings of a long page, numbered, with a way to ask', function () {
+    FakeErp::shop([], ['pages' => ['terms_of_service' => ['en' => '<p>Welcome.</p><h2>Orders</h2><p>One.</p><h2>Payment &amp; prices</h2><p>Two.</p>', 'bn' => null]]]);
+
+    $html = $this->get('/terms-of-service')->assertOk()->getContent();
+
+    expect($html)->toContain('On this page')
+        ->toContain('href="#part-1"')->toContain('<h2 id="part-2">Payment &amp; prices</h2>')
+        ->toContain('class="rt rt-numbered"')
+        ->toContain('Still have a question?');
+});
+
+it('leaves headings unnumbered when the shop numbered them itself', function () {
+    FakeErp::shop([], ['pages' => ['terms_of_service' => ['en' => '<h2>1. Orders</h2><p>One.</p><h2>2. Payment</h2><p>Two.</p>', 'bn' => null]]]);
+
+    expect($this->get('/terms-of-service')->assertOk()->getContent())
+        ->toContain('On this page')->not->toContain('rt-numbered');
+});
+
+it('keeps each line of a page an older Banij saved from the browser as it was typed', function () {
+    // Before the fix, Chrome's lines reached the storefront as divs.
+    FakeErp::shop([], ['pages' => ['delivery_return_policy' => ['en' => '<p>First line</p><div>Second <span style="font-weight:700">bold</span></div>', 'bn' => null]]]);
+
+    expect($this->get('/delivery-return-policy')->assertOk()->getContent())
+        ->toContain('<p>First line</p><p>Second <strong>bold</strong></p>');
 });

@@ -1,0 +1,106 @@
+/*
+ * Pages Banij keeps for the shop: privacy, terms, delivery & returns, about.
+ * Loaded on those pages only. Colours follow the shop's own (--red and friends).
+ */
+
+/* Layout: "On this page" beside the text on wide screens, above it on phones */
+.doc-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+@media(min-width:1000px){
+  .doc-layout.has-toc{grid-template-columns:250px minmax(0,1fr);gap:22px}
+  .doc-layout.has-toc .doc-toc{position:sticky;top:var(--header-offset,150px)}
+}
+.doc{padding:32px 38px}
+@media(max-width:640px){.doc{padding:20px 18px}}
+
+/* On this page */
+.doc-toc{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 12px}
+.doc-toc-title,.doc-more-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1.1px;color:var(--g2);margin:0 0 10px 6px}
+.doc-toc ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.doc-toc a{display:flex;gap:10px;align-items:flex-start;padding:7px 8px;border-radius:10px;font-size:13.5px;line-height:1.45;color:var(--ink-2);text-decoration:none;transition:background .15s,color .15s}
+.doc-toc a:hover,.doc-toc a:focus-visible{background:var(--red-l);color:var(--red-ink)}
+.doc-toc-num{flex:0 0 22px;height:22px;border-radius:7px;background:var(--g5);color:var(--ink-2);font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.doc-toc a:hover .doc-toc-num{background:#fff;color:var(--red-ink)}
+@media(max-width:999px){
+  .doc-toc{padding:12px 12px 10px}
+  .doc-toc ol{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .doc-toc ol::-webkit-scrollbar{display:none}
+  .doc-toc a{align-items:center;white-space:nowrap;border:1px solid var(--line);border-radius:999px;padding:5px 14px 5px 5px}
+  .doc-toc a:not(:has(.doc-toc-num)){padding-left:14px}
+  .doc-toc-num{border-radius:999px}
+}
+
+/* The text itself */
+.rt{max-width:780px;font-size:15px;line-height:1.8;color:var(--ink-2);overflow-wrap:break-word;counter-reset:part}
+.rt>:first-child{margin-top:0}
+.rt>:last-child{margin-bottom:0}
+.rt p{margin:0 0 14px}
+.rt strong,.rt b{font-weight:600;color:var(--ink)}
+.rt em,.rt i{font-style:italic}
+.rt u{text-decoration:underline;text-underline-offset:3px}
+.rt h2{display:flex;gap:12px;align-items:flex-start;font-size:19px;font-weight:600;line-height:1.4;letter-spacing:-.2px;color:var(--ink);margin:34px 0 12px;padding-top:26px;border-top:1px solid var(--line)}
+.rt>h2:first-child{padding-top:0;border-top:0}
+.rt h3{font-size:16px;font-weight:600;line-height:1.45;color:var(--ink);margin:24px 0 8px}
+.rt h4{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--ink);margin:20px 0 6px}
+html[lang=bn] .rt h4{text-transform:none;letter-spacing:0;font-size:14px}
+
+/* Numbered main headings (when the shop did not number them itself) */
+.rt-numbered h2{counter-increment:part}
+.rt-numbered h2::before{content:counter(part);flex:0 0 30px;height:30px;margin-top:-1px;border-radius:9px;background:var(--red-l);color:var(--red-ink);font-size:13.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+html[lang=bn] .rt-numbered h2::before{content:counter(part,bengali)}
+.rt-numbered h2~:not(h2){margin-left:42px}
+
+/* Lists: dots and numbers in the shop's colour */
+.rt ul,.rt ol{list-style:none;margin:0 0 16px;padding:0}
+.rt li{position:relative;padding-left:26px;margin:0 0 8px}
+.rt ul>li::before{content:'';position:absolute;left:8px;top:10px;width:7px;height:7px;border-radius:50%;background:var(--red)}
+.rt ol{counter-reset:item}
+.rt ol>li{counter-increment:item;padding-left:36px}
+.rt ol>li::before{content:counter(item);position:absolute;left:0;top:2px;width:24px;height:24px;border-radius:50%;background:var(--g5);color:var(--ink);font-size:12px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center}
+html[lang=bn] .rt ol>li::before{content:counter(item,bengali)}
+.rt li>ul,.rt li>ol{margin:8px 0 0}
+.rt li p{margin:0 0 6px}
+
+/* A quote: a highlighted note */
+.rt blockquote{position:relative;margin:6px 0 18px;padding:14px 18px 14px 52px;background:var(--red-l);border:1px solid var(--red-m);border-radius:14px;color:var(--ink)}
+.rt blockquote::before{content:'!';position:absolute;left:16px;top:17px;width:22px;height:22px;border-radius:50%;background:var(--red);color:var(--on-red,#fff);font-size:13px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center}
+.rt blockquote p{margin:0 0 8px}
+.rt blockquote>:last-child{margin-bottom:0}
+
+.rt a{color:var(--red-ink);font-weight:500;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.rt a:hover{text-decoration-thickness:2px}
+.rt hr{border:0;height:1px;background:var(--line);margin:28px 0}
+/* A rule right before a main heading: the heading's own line is enough */
+.rt hr:has(+h2){display:none}
+
+@media(max-width:640px){
+  .rt{font-size:14.5px;line-height:1.75}
+  .rt h2{font-size:17px;margin-top:26px;padding-top:20px}
+  .rt-numbered h2::before{flex-basis:26px;height:26px;font-size:12.5px}
+  .rt-numbered h2~:not(h2){margin-left:0}
+  .rt blockquote{padding:12px 14px 12px 46px}
+  .rt blockquote::before{left:13px;top:15px}
+}
+
+/* Nothing written yet */
+.doc-empty{text-align:center;padding:52px 24px}
+.doc-empty-icon{width:64px;height:64px;border-radius:20px;margin:0 auto 16px;background:var(--red-l);color:var(--red-ink);display:flex;align-items:center;justify-content:center}
+.doc-empty-title{font-size:18px;font-weight:600;color:var(--ink);margin:0 0 6px}
+.doc-empty-body{font-size:14px;line-height:1.65;color:var(--g1);max-width:430px;margin:0 auto 20px}
+.doc-empty .btn{padding:10px 20px;border-radius:999px;font-size:14px}
+
+/* Still have a question? */
+.doc-help{display:flex;align-items:center;gap:16px;margin-top:14px;padding:18px 20px;border-radius:18px;background:linear-gradient(135deg,var(--red-l),var(--surface) 75%);border:1px solid var(--red-m)}
+.doc-help-icon{flex:0 0 44px;height:44px;border-radius:14px;background:var(--red);color:var(--on-red,#fff);display:flex;align-items:center;justify-content:center}
+.doc-help-text{flex:1;min-width:0}
+.doc-help-title{font-size:15px;font-weight:600;color:var(--ink);margin:0}
+.doc-help-body{font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:2px 0 0}
+.doc-help .btn{padding:9px 18px;border-radius:999px;font-size:13.5px;white-space:nowrap}
+@media(max-width:560px){.doc-help{flex-wrap:wrap}.doc-help .btn{width:100%}}
+
+/* The other pages */
+.doc-more{margin-top:22px}
+.doc-more-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.doc-more-list a{display:flex;align-items:center;gap:12px;padding:13px 14px;background:var(--surface);border:1px solid var(--line);border-radius:14px;color:var(--ink);font-size:14px;font-weight:500;text-decoration:none;transition:border-color .15s,box-shadow .15s,transform .15s}
+.doc-more-list a:hover,.doc-more-list a:focus-visible{border-color:var(--red);box-shadow:var(--shadow-card);transform:translateY(-1px)}
+.doc-more-icon{flex:0 0 36px;height:36px;border-radius:11px;background:var(--red-l);color:var(--red-ink);display:flex;align-items:center;justify-content:center}
+.doc-more-arrow{margin-left:auto;color:var(--g2);flex-shrink:0}
