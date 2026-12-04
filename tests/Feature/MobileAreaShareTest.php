@@ -47,9 +47,9 @@ it('saves an address with its delivery area, as checkout asks for it', function 
         ->and($saved->area_id)->toBe('upazila:26:01')
         ->and($saved->area_path)->toBe(['division:-:30', 'district:30:26', 'upazila:26:01']);
 
-    // The form shows the same division → district → upazila picker as checkout, set to the saved area.
+    // The form shows the same District → Area picker as checkout, opening on the saved area.
     expect($this->get('/account/addresses/'.$saved->id.'/edit')->assertOk()->getContent())
-        ->toContain('id="area-division"')->toContain('id="area-upazila"')
+        ->toContain('id="place-district"')->toContain('id="place-area"')->not->toContain('id="area-upazila"')
         ->toContain('data-area-path="[&quot;division:-:30&quot;,&quot;district:30:26&quot;,&quot;upazila:26:01&quot;]"');
 });
 

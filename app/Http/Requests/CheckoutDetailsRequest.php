@@ -84,7 +84,8 @@ class CheckoutDetailsRequest extends FormRequest
             'line2' => ['nullable'],
             'city' => ['required'],
             'district' => ['nullable'],
-            'postcode' => ['nullable'],
+            // Filled in from the area; four digits when the customer changed it.
+            'postcode' => ['nullable', $this->check(fn (string $v): bool => preg_match('/^\d{4}$/', $v) === 1, 'checkout.error.postcode')],
             // The delivery charge is priced from this area's zone (D37, D46):
             // without it there is no delivery charge and no order.
             'area_id' => ['required', $this->check(fn (string $v): bool => preg_match('/^(area|district|upazila|union):[A-Za-z0-9-]{1,32}:[A-Za-z0-9]{1,32}$/', $v) === 1, 'checkout.error.area')],

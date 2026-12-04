@@ -185,7 +185,9 @@ class AccountController extends Controller
 
         $data['area_path'] = $path;
         $data['line2'] = null;
-        $data['postcode'] = null;
+        // The area's postcode, or the one the customer put in its place (four digits).
+        $postcode = request_string($request, 'postcode');
+        $data['postcode'] = preg_match('/^\d{4}$/', $postcode) === 1 ? $postcode : null;
 
         $makeDefault = $request->boolean('is_default') || ! $customer->addresses()->exists();
         $saved = $editing ?? new CustomerAddress;

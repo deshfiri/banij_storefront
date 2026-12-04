@@ -69,22 +69,6 @@ class SystemController extends Controller
             ->header('Cache-Control', 'public, max-age=300');
     }
 
-    /**
-     * The older delivery-area directory, proxied so the browser never holds
-     * credentials. The same for every visitor, so it is cached for an hour.
-     */
-    public function areas(Request $request, Client $erp, ApiCache $cache): JsonResponse
-    {
-        $parent = request_string($request, 'parent');
-
-        // `{type}:{parent source id}:{source id}`; a Division has no parent, written `-` (contract §5.5).
-        if ($parent !== '' && preg_match('/^[a-z_]+:(?:-|[A-Za-z0-9_]+):[A-Za-z0-9_]+$/', $parent) !== 1) {
-            return response()->json(['data' => []], 422);
-        }
-
-        return $this->places(fn (): array => $cache->remember('areas:'.($parent === '' ? 'root' : $parent), ApiCache::AREAS, 3600, fn (): array => $erp->get('/delivery/areas', $parent === '' ? [] : ['parent' => $parent])));
-    }
-
     public function locale(Request $request): RedirectResponse
     {
         $locale = request_string($request, 'locale');
