@@ -1222,7 +1222,6 @@
         var couponButton = couponBox ? couponBox.querySelector('[data-coupon-apply]') : null;
         var couponRow = couponBox ? couponBox.querySelector('[data-coupon-row]') : null;
         var couponOn = couponBox ? couponBox.querySelector('[data-coupon-on]') : null;
-        var couponStatus = couponBox ? couponBox.querySelector('[data-coupon-status]') : null;
         var coupon = { applied: '', refused: '', told: '' };
 
         // A message as DF Commerce says it: a toast.
@@ -1235,17 +1234,13 @@
         };
 
         // `saves` is what a taken code takes off: the box gives way to the code.
-        var drawCoupon = function (message, isError, saves) {
+        var drawCoupon = function (saves) {
             var taken = !!saves;
             couponField.readOnly = coupon.applied !== '';
-            couponBox.classList.toggle('is-applied', taken);
             couponRow.hidden = taken;
             couponOn.hidden = !taken;
             couponOn.querySelector('[data-coupon-tag]').textContent = taken ? coupon.applied : '';
             couponOn.querySelector('[data-coupon-save]').textContent = taken ? '− ' + saves : '';
-            couponStatus.textContent = message || '';
-            couponStatus.hidden = !message;
-            couponStatus.classList.toggle('is-error', !!isError);
         };
 
         var answerCoupon = function (ok, data) {
@@ -1255,7 +1250,7 @@
 
             if (data.coupon) {
                 coupon.applied = couponField.value = data.coupon;
-                drawCoupon('', false, data.coupon_saves || ' ');
+                drawCoupon(data.coupon_saves || ' ');
 
                 // Said once, not again with every new price.
                 if (coupon.told !== coupon.applied) {
@@ -1266,7 +1261,7 @@
                 coupon.refused = coupon.applied;
                 coupon.applied = '';
                 coupon.told = '';
-                drawCoupon(data.coupon_error || '', true);
+                drawCoupon();
                 sayCoupon('error', '', data.coupon_error || '');
             }
         };
@@ -1345,7 +1340,7 @@
         var applyCoupon = function () {
             coupon.refused = '';
             coupon.applied = typedCoupon();
-            drawCoupon('', false);
+            drawCoupon();
             requote();
         };
 
@@ -1368,7 +1363,7 @@
                 coupon.applied = '';
                 couponField.value = '';
                 coupon.told = '';
-                drawCoupon('', false);
+                drawCoupon();
                 sayCoupon('info', 'data-removed');
                 requote();
                 couponField.focus();

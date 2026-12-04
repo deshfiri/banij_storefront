@@ -118,6 +118,10 @@ it('sends a refused code back to the form with the reason, and places nothing', 
         ->assertRedirect(route('checkout.form'))
         ->assertSessionHasErrors(['coupon_code' => 'This coupon has ended.']);
 
+    $this->withCookie(config('session.cookie'), session()->getId())->get('/checkout')->assertOk()
+        ->assertSeeInOrder(['id="df-toasts"', 'class="df-toast-msg">This coupon has ended.</span>', 'id="coupon_code"'], false)
+        ->assertDontSee('coupon-status', false);
+
     expect(Checkout::query()->count())->toBe(0)->and($erp->calls('POST', '/orders'))->toBe([]);
 });
 

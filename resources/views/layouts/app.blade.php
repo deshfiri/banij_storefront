@@ -90,6 +90,7 @@
         <link rel="preload" href="{{ asset('assets/fonts/noirrit-400.ttf') }}" as="font" type="font/ttf" crossorigin>
     @endif
     <link rel="stylesheet" href="{{ versioned_asset('css/app.css') }}">
+    @stack('styles')
     <style>{!! $theme['css'] !!}</style>
     <script src="{{ versioned_asset('js/theme.js') }}"{!! $nonceAttr !!}></script>
 </head>
