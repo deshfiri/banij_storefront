@@ -1,12 +1,15 @@
 {{--
     Where an order goes, chosen the same way everywhere: District, then Area,
-    both searchable (contract §5.5). An older Banij has no such list; then the
-    division → district → upazila selects it does have are shown instead.
+    both searchable (contract §5.5). Nothing else is asked: Banij fills in the
+    division, the postcode and the country from the area. The postcode the
+    area suggests is shown in one line; "Change" opens a small box for the
+    rare address that needs another.
 
     $areaId    the area chosen before, if any
     $areaPath  the ids that led to it, in order
+    $postcode  the postcode kept with it before, if any
 --}}
-<div data-place hidden data-search="{{ t('place.search') }}" data-none="{{ t('place.none') }}" data-loading="{{ t('place.loading') }}" data-district-first="{{ t('place.district_first') }}">
+<div data-place hidden data-area-path="{{ json_encode($areaPath) }}" data-search="{{ t('place.search') }}" data-none="{{ t('place.none') }}" data-loading="{{ t('place.loading') }}" data-district-first="{{ t('place.district_first') }}">
     <div class="co-row">
         @foreach (['district', 'area'] as $level)
             <div class="co-field co-combo" data-combo="{{ $level }}">
@@ -17,22 +20,16 @@
             </div>
         @endforeach
     </div>
-</div>
-<div class="co-areas" data-areas data-area-path="{{ json_encode($areaPath) }}" hidden>
-    <div class="co-row co-row-3">
-        <div class="co-field co-select">
-            <label for="area-division">{{ t('checkout.division') }}</label>
-            <select id="area-division" data-level="0"><option value="">{{ t('checkout.choose') }}</option></select>
-        </div>
-        <div class="co-field co-select">
-            <label for="area-district">{{ t('checkout.district') }}</label>
-            <select id="area-district" data-level="1" disabled><option value="">{{ t('checkout.choose') }}</option></select>
-        </div>
-        <div class="co-field co-select">
-            <label for="area-upazila">{{ t('checkout.upazila') }}</label>
-            <select id="area-upazila" data-level="2" disabled><option value="">{{ t('checkout.choose') }}</option></select>
-        </div>
+    <p class="co-postcode" data-postcode-line hidden>
+        <span>{{ t('place.postcode') }} <b data-postcode-value></b></span>
+        <button type="button" class="co-postcode-change" data-postcode-change>{{ t('place.postcode_change') }}</button>
+    </p>
+    <div class="co-field co-postcode-edit" data-postcode-edit hidden>
+        <label for="postcode-edit">{{ t('place.postcode') }}</label>
+        <input id="postcode-edit" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="postal-code" list="postcode-options" data-msg="{{ t('place.postcode_invalid') }}">
+        <datalist id="postcode-options"></datalist>
     </div>
 </div>
 <input type="hidden" name="area_id" id="area_id" value="{{ $areaId }}">
 <input type="hidden" name="area_path" id="area_path" value="{{ $areaPath ? json_encode($areaPath) : '' }}">
+<input type="hidden" name="postcode" id="postcode" value="{{ $postcode ?? '' }}">

@@ -140,7 +140,7 @@
                 </div>
                 <div class="ck-sect-sep" role="presentation"></div>
 
-                @include('partials.place-picker', ['areaId' => old('area_id', $prefill['area_id'] ?? ''), 'areaPath' => $areaPath])
+                @include('partials.place-picker', ['areaId' => old('area_id', $prefill['area_id'] ?? ''), 'areaPath' => $areaPath, 'postcode' => old('postcode', $prefill['postcode'] ?? '')])
                 <p class="co-error" id="err-area_id" role="alert" data-area-error data-required="{{ t('checkout.error.area') }}" @if (! $errors->has('area_id')) hidden @endif>{{ $errors->first('area_id') }}</p>
 
                 <div class="co-field">

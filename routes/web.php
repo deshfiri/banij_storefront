@@ -96,7 +96,6 @@ Route::middleware([LoadStorefront::class, CaptureAttribution::class])->group(fun
         Route::post('/account/settings/password', [AccountController::class, 'updatePassword'])->name('account.password.update');
     });
 
-    Route::get('/api/areas', [SystemController::class, 'areas'])->name('areas');
     Route::get('/api/districts', [SystemController::class, 'districts'])->name('districts');
     Route::get('/api/district-areas', [SystemController::class, 'districtAreas'])->name('district-areas');
     Route::get('/about', [SystemController::class, 'about'])->name('about');

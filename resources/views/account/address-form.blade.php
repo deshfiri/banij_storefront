@@ -42,6 +42,7 @@
             @include('partials.place-picker', [
                 'areaId' => old('area_id', $address?->area_id),
                 'areaPath' => old('area_path') ? (\App\Models\CustomerAddress::areaPath(old('area_path')) ?? []) : ($address?->area_path ?? []),
+                'postcode' => old('postcode', $address?->postcode),
             ])
             @include('auth._error', ['field' => 'city'])
 

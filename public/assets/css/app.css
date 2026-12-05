@@ -686,6 +686,7 @@ a.trust-card:hover{border-color:var(--red-m);box-shadow:var(--shadow-pop)}
 .co-areas{margin-bottom:4px}
 .co-card .co-field.co-combo:last-child,.co-field.co-combo{margin-bottom:12px}
 .co-combo-i{position:absolute;right:14px;bottom:15px;color:var(--g1);pointer-events:none}
+.co-postcode{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 0 12px;font-size:13px;color:var(--g1)}.co-postcode b{font-weight:600;color:var(--ink,inherit);font-variant-numeric:tabular-nums}.co-postcode-change{background:none;border:0;padding:0;color:var(--brand,inherit);font-weight:600;font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.co-postcode-edit{max-width:160px}.co-postcode-edit input{font-variant-numeric:tabular-nums}
 .page .co-combo input{padding-right:38px;text-overflow:ellipsis}
 .page .co-combo input:disabled{background:var(--g6);cursor:not-allowed}
 .co-combo ul{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:264px;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:6px;list-style:none;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px -8px rgba(0,0,0,.18)}

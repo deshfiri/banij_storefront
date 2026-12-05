@@ -727,7 +727,6 @@
     // the delivery charge. A shop on an older Banij has no such list, and uses
     // the division → district → upazila selects instead.
     var place = document.querySelector('[data-place]');
-    var areas = document.querySelector('[data-areas]');
 
     var placeName = function (item) {
         return (item.name && (item.name[document.documentElement.lang] || item.name.en)) || item.id;
@@ -915,12 +914,87 @@
         var ticket = 0;
 
         try {
-            savedPath = JSON.parse(areas.getAttribute('data-area-path') || '[]') || [];
+            savedPath = JSON.parse(place.getAttribute('data-area-path') || '[]') || [];
         } catch (error) {
             savedPath = [];
         }
 
+        // The postcode comes from the area; "Change" is for the rare address
+        // that needs another. One typed is kept until another area is chosen.
+        var postcodeField = document.getElementById('postcode');
+        var postcodeLine = place.querySelector('[data-postcode-line]');
+        var postcodeValue = place.querySelector('[data-postcode-value]');
+        var postcodeEdit = place.querySelector('[data-postcode-edit]');
+        var postcodeInput = document.getElementById('postcode-edit');
+        var postcodeOptions = document.getElementById('postcode-options');
+        var savedPostcode = postcodeField ? postcodeField.value : '';
+        var ownPostcode = null;
+        var postcodeArea = null;
+
+        var showPostcode = function (area) {
+            if (!postcodeField || !postcodeLine) {
+                return;
+            }
+
+            if (!area) {
+                postcodeArea = null;
+                postcodeField.value = '';
+                postcodeLine.hidden = true;
+                postcodeEdit.hidden = true;
+                return;
+            }
+
+            var suggested = area.postal_code || '';
+
+            if (!postcodeArea && savedPostcode !== '' && savedPostcode !== suggested) {
+                // An address kept before with a postcode of its own.
+                ownPostcode = savedPostcode;
+            } else if (postcodeArea && postcodeArea !== area.id) {
+                ownPostcode = null;
+                postcodeEdit.hidden = true;
+            }
+
+            savedPostcode = '';
+            postcodeArea = area.id;
+            var code = ownPostcode || suggested;
+            postcodeField.value = code;
+            postcodeValue.textContent = code;
+            postcodeLine.hidden = code === '' || !postcodeEdit.hidden;
+
+            postcodeOptions.innerHTML = '';
+            (area.postal_codes || []).forEach(function (option) {
+                var item = document.createElement('option');
+                item.value = option;
+                postcodeOptions.appendChild(item);
+            });
+
+            if (code === '') {
+                postcodeEdit.hidden = false;
+            }
+        };
+
+        if (postcodeLine) {
+            place.querySelector('[data-postcode-change]').addEventListener('click', function () {
+                postcodeInput.value = postcodeField.value;
+                postcodeLine.hidden = true;
+                postcodeEdit.hidden = false;
+                postcodeInput.focus();
+            });
+
+            postcodeInput.addEventListener('input', function () {
+                var typed = postcodeInput.value.replace(/\D/g, '').slice(0, 4);
+                postcodeInput.value = typed;
+
+                if (typed.length === 4) {
+                    ownPostcode = typed;
+                    postcodeField.value = typed;
+                    postcodeValue.textContent = typed;
+                }
+            });
+        }
+
         var tell = function (area) {
+            showPostcode(area);
             hidden.value = area ? area.id : '';
             if (pathField) {
                 pathField.value = area ? JSON.stringify([district.id, area.id]) : '';
@@ -1001,198 +1075,11 @@
         }
     };
 
-    var startOlderAreas = function () {
-        var selects = areas.querySelectorAll('select');
-        var hidden = document.getElementById('area_id');
-        var district = document.getElementById('district');
-        var city = document.getElementById('city');
-        var initialArea = hidden.value;
-
-        // The selects start empty, so a value carried over from a failed
-        // submit would name an area the customer cannot see.
-        hidden.value = '';
-
-        // The whole path chosen (division, district, upazila), so a saved
-        // address can choose the same area again.
-        var pathField = document.getElementById('area_path');
-        var initialPath = pathField ? pathField.value : '';
-
-        if (pathField) {
-            pathField.value = '';
-        }
-
-        var fill = function (select, list) {
-            while (select.options.length > 1) {
-                select.remove(1);
-            }
-
-            list.forEach(function (area) {
-                var option = document.createElement('option');
-                option.value = area.id;
-                option.textContent =
-                    (area.name &&
-                        (area.name[document.documentElement.lang] ||
-                            area.name.en)) ||
-                    area.id;
-                select.appendChild(option);
-            });
-
-            select.disabled = list.length === 0;
-        };
-
-        // A newer request for the same select supersedes an older, slower one.
-        var tickets = new WeakMap();
-
-        var load = function (parent, select) {
-            var ticket = (tickets.get(select) || 0) + 1;
-            var url =
-                '/api/areas' +
-                (parent ? '?parent=' + encodeURIComponent(parent) : '');
-
-            tickets.set(select, ticket);
-            select.setAttribute('aria-busy', 'true');
-            select.parentNode.classList.add('is-loading');
-
-            return fetch(url, {
-                headers: { Accept: 'application/json' },
-                credentials: 'same-origin',
-            })
-                .then(function (response) {
-                    return response.ok ? response.json() : { data: [] };
-                })
-                .then(function (body) {
-                    if (tickets.get(select) === ticket) {
-                        fill(select, body.data || []);
-                    }
-                })
-                .catch(function () {
-                    /* the address field still works */
-                })
-                .then(function () {
-                    if (tickets.get(select) === ticket) {
-                        select.removeAttribute('aria-busy');
-                        select.parentNode.classList.remove('is-loading');
-                    }
-                });
-        };
-
-        // Remember what we typed into a text field ourselves, so a changed
-        // selection may replace it but something the customer wrote never is.
-        var written = new WeakMap();
-
-        // With the area list in use, city and district are not shown: they simply follow it.
-        var fallback = document.querySelector('[data-area-fallback]');
-
-        var suggest = function (field, text) {
-            if (field && ((fallback && fallback.hidden) || !field.value || field.value === written.get(field))) {
-                field.value = text;
-                written.set(field, text);
-            }
-        };
-
-        var invalidate = function (select) {
-            // Cancel any request still in flight for a level below.
-            tickets.set(select, (tickets.get(select) || 0) + 1);
-            select.removeAttribute('aria-busy');
-            select.parentNode.classList.remove('is-loading');
-            fill(select, []);
-        };
-
-        var selectionVersion = 0;
-
-        var readSelection = function () {
-            var path = Array.from(selects, function (select) { return select.value; }).filter(Boolean);
-            var districtSelect = selects[1];
-            var upazilaSelect = selects[2];
-            var districtName = districtSelect.value ? districtSelect.options[districtSelect.selectedIndex].textContent : '';
-            var cityName = upazilaSelect.value ? upazilaSelect.options[upazilaSelect.selectedIndex].textContent : districtName;
-
-            hidden.value = path[path.length - 1] || '';
-            if (pathField) {
-                pathField.value = path.length ? JSON.stringify(path) : '';
-            }
-
-            suggest(district, districtName);
-            suggest(city, cityName);
-            hidden.dispatchEvent(new CustomEvent('areachange', { bubbles: true }));
-        };
-
-        selects.forEach(function (select, level) {
-            select.addEventListener('change', function () {
-                selectionVersion += 1;
-                for (var i = level + 1; i < selects.length; i++) {
-                    invalidate(selects[i]);
-                }
-
-                readSelection();
-                if (select.value && selects[level + 1]) {
-                    load(select.value, selects[level + 1]);
-                }
-            });
-        });
-
-        var restore = async function (path) {
-            var version = selectionVersion;
-            for (var level = 0; level < selects.length && level < path.length; level++) {
-                var select = selects[level];
-
-                if (version !== selectionVersion) {
-                    return;
-                }
-                if (!Array.from(select.options).some(function (option) { return option.value === path[level]; })) {
-                    break;
-                }
-
-                select.value = path[level];
-                if (selects[level + 1]) {
-                    var children = load(select.value, selects[level + 1]);
-                    if (level + 1 < path.length) {
-                        await children;
-                    }
-                }
-            }
-
-            if (version === selectionVersion) {
-                readSelection();
-            }
-        };
-
-        load('', selects[0]).then(function () {
-            if (selects[0].options.length <= 1) {
-                hidden.value = initialArea;
-                if (pathField) {
-                    pathField.value = initialPath;
-                }
-                if (initialArea) {
-                    hidden.dispatchEvent(new CustomEvent('areachange', { bubbles: true }));
-                }
-                return;
-            }
-
-            areas.hidden = false;
-            if (fallback) {
-                fallback.hidden = true;
-            }
-
-            var saved;
-            try {
-                saved = JSON.parse(areas.getAttribute('data-area-path') || '[]');
-            } catch (error) {
-                return;
-            }
-
-            if (Array.isArray(saved) && saved.length) {
-                restore(saved);
-            }
-        });
-    };
-
-    if (place && areas && window.fetch) {
+    if (place && window.fetch) {
         readList('/api/districts').then(function (districts) {
+            // No list to choose from: the town and district boxes stay.
             if (districts.length) {
                 startPlace(districts);
-            } else {
-                startOlderAreas();
             }
         });
     }
