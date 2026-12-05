@@ -166,7 +166,7 @@ class OrderController extends Controller
         if ($current !== null) {
             $progress = OrderProgress::for($current);
 
-            if ($progress['state'] !== 'active' || $progress['current'] >= array_search('dispatched', $progress['steps'], true)) {
+            if ($progress['state'] !== 'active' || $progress['current'] >= $progress['locked_from']) {
                 flash_message('error', t('order.cancel_locked'));
 
                 return $this->backTo($local);
