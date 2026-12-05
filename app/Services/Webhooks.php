@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Erp\ErpException;
+use App\Models\Order;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -43,21 +45,36 @@ final class Webhooks
 
         $event = is_string($payload['event'] ?? null) ? $payload['event'] : (string) $event;
 
-        // A repeat is acknowledged and not processed again.
-        $fresh = DB::table('webhook_deliveries')->insertOrIgnore([
-            'delivery_id' => $deliveryId,
-            'event' => substr($event, 0, 64),
-            'occurred_at' => self::time($payload['occurred_at'] ?? null),
-            'received_at' => now()->utc()->toDateTimeString(),
-        ]);
+        $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
 
-        if ($fresh === 0) {
-            return ['status' => 200, 'body' => ['status' => 'duplicate']];
+        /*
+         * A repeat is acknowledged and not processed again — and a delivery
+         * counts as received only once it has been applied: the two are one
+         * transaction, so a delivery that could not be applied is answered
+         * 503 and Banij's retry is processed, not dropped as a duplicate.
+         */
+        try {
+            $outcome = DB::transaction(function () use ($deliveryId, $event, $payload, $data): string {
+                $fresh = DB::table('webhook_deliveries')->insertOrIgnore([
+                    'delivery_id' => $deliveryId,
+                    'event' => substr($event, 0, 64),
+                    'occurred_at' => self::time($payload['occurred_at'] ?? null),
+                    'received_at' => now()->utc()->toDateTimeString(),
+                ]);
+
+                if ($fresh === 0) {
+                    return 'duplicate';
+                }
+
+                $this->apply($event, $data);
+
+                return 'ok';
+            });
+        } catch (ErpException) {
+            return ['status' => 503, 'body' => ['error' => 'try_again']];
         }
 
-        $this->apply($event, is_array($payload['data'] ?? null) ? $payload['data'] : []);
-
-        return ['status' => 200, 'body' => ['status' => 'ok']];
+        return ['status' => 200, 'body' => ['status' => $outcome]];
     }
 
     public function verify(string $rawBody, ?string $signature, ?string $timestamp): bool
@@ -116,10 +133,18 @@ final class Webhooks
             return;
         }
 
+        /*
+         * An order's or a payment's move: the order is read back from Banij,
+         * which notes its status locally. Deliveries arrive in any order, so
+         * the status a payload carries may already be out of date — Banij's
+         * answer now never is, and a late retry cannot set an order back.
+         */
         $order = is_array($data['order'] ?? null) ? $data['order'] : [];
+        $id = is_string($order['id'] ?? null) ? $order['id'] : (is_string($data['order_id'] ?? null) ? $data['order_id'] : null);
 
-        if (is_string($order['id'] ?? null) && is_string($order['status'] ?? null)) {
-            $this->orders->noteStatus($order['id'], $order['status']);
+        if ($id !== null && preg_match('/^[0-9A-Za-z]{1,64}$/', $id) === 1 && (str_starts_with($event, 'order.') || str_starts_with($event, 'payment.'))
+            && Order::query()->where('public_id', $id)->exists()) {
+            $this->orders->fetch($id);
         }
 
         // Unknown events are tolerated: acknowledged and ignored (§8.2).

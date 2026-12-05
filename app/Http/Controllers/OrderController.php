@@ -6,6 +6,7 @@ use App\Erp\Client;
 use App\Erp\ErpException;
 use App\Erp\Signature;
 use App\Models\Order;
+use App\Services\Checkouts;
 use App\Services\Orders;
 use App\Support\OrderProgress;
 use App\Support\Tracking;
@@ -119,6 +120,9 @@ class OrderController extends Controller
             'status' => is_string($order['status'] ?? null) ? $order['status'] : null,
             // `status` from Banij's payment hub release on; `state` before it.
             'payment_status' => is_string($payment['status'] ?? null) ? $payment['status'] : (is_string($payment['state'] ?? null) ? $payment['state'] : null),
+            // The order's own payment state (awaiting, confirming, paid, failed, cancelled…):
+            // the page stops waiting as soon as it is settled either way.
+            'payment_state' => is_string($payment['state'] ?? null) ? $payment['state'] : null,
         ])->header('Cache-Control', 'no-store');
     }
 
@@ -328,11 +332,21 @@ class OrderController extends Controller
     {
         $id = preg_replace('/[^0-9A-Za-z]/', '', request_string($request, 'order')) ?? '';
         $grants = (array) $request->session()->get('orders', []);
+        $outcome = preg_replace('/[^a-z_]/', '', strtolower(request_string($request, 'payment'))) ?? '';
 
         if ($id !== '' && isset($grants[$id])) {
-            $outcome = preg_replace('/[^a-z_]/', '', strtolower(request_string($request, 'payment'))) ?? '';
-
             return redirect()->route('orders.show', ['id' => $id, 'payment' => $outcome]);
+        }
+
+        // Back in another browser, or on another of the shop's addresses: the
+        // signed checkout reference the shop gave Banij says whose order it is.
+        $local = $this->returningOrder($request, $id);
+
+        if ($local !== null) {
+            $grants[$local->public_id] = $local->access_token;
+            $request->session()->put('orders', $grants);
+
+            return redirect()->route('orders.show', ['id' => $local->public_id, 'payment' => $outcome]);
         }
 
         // Somebody who arrives without the session that placed it is not shown
@@ -340,6 +354,22 @@ class OrderController extends Controller
         flash_message('info', t('order.return_find'));
 
         return redirect()->route('track.form');
+    }
+
+    /**
+     * The order a signed return reference names, only when the order Banij
+     * names is the one that checkout placed.
+     */
+    private function returningOrder(Request $request, string $id): ?Order
+    {
+        $reference = request_string($request, 'r');
+        $signature = request_string($request, 's');
+
+        if ($id === '' || $reference === '' || $signature === '' || ! hash_equals(Checkouts::returnSignature($reference), $signature)) {
+            return null;
+        }
+
+        return Order::query()->where('public_id', $id)->where('storefront_order_reference', $reference)->first();
     }
 
     public function trackForm(): View
