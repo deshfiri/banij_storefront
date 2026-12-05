@@ -99,13 +99,17 @@
         </nav>
     @endif
 
-    <header class="pg-head">
+    <header class="pg-head{{ $isCategoryPage ? ' pg-head--cat' : '' }}">
         @if ($isCategoryPage)
-            <p class="pg-eyebrow">{{ t('catalog.category_label') }}</p>
-        @endif
-        <h1 class="pg-title">{{ $title }}</h1>
-        @if ($isCategoryPage)
-            <p class="pg-sub">{{ t('catalog.product_count', ['n' => num((string) count($products))]) }}</p>
+            {{-- The category's own icon; a subcategory names the category it sits in. --}}
+            <span class="pg-cat-ico">{!! \App\Support\CategoryIcon::svg((string) ($category['name'] ?? $title)) !!}</span>
+            <div class="pg-head-text">
+                <p class="pg-eyebrow">{{ ($category['parent']['name'] ?? '') !== '' ? $category['parent']['name'] : t('catalog.category_label') }}</p>
+                <h1 class="pg-title">{{ $title }}</h1>
+                <p class="pg-sub">{{ t('catalog.product_count', ['n' => num((string) count($products))]) }}</p>
+            </div>
+        @else
+            <h1 class="pg-title">{{ $title }}</h1>
         @endif
     </header>
 

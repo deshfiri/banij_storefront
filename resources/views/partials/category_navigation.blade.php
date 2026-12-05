@@ -21,7 +21,7 @@
                                     <a @if ($isDuplicate) tabindex="-1" @endif
                                         href="{{ route('categories.show', ['slug' => (string) $category['slug']]) }}"
                                         class="cat-link category-navigation__link{{ $currentSlug === (string) $category['slug'] ? ' is-active' : '' }}"
-                                        @if (! $isDuplicate && $currentSlug === (string) $category['slug']) aria-current="page" @endif>{{ $category['name'] ?? '' }}</a>
+                                        @if (! $isDuplicate && $currentSlug === (string) $category['slug']) aria-current="page" @endif><span class="cat-link-ico">{!! \App\Support\CategoryIcon::svg((string) ($category['name'] ?? '')) !!}</span>{{ $category['name'] ?? '' }}</a>
                                 @endforeach
                             </div>
                         @endforeach
