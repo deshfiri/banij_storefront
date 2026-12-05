@@ -55,6 +55,23 @@ class Updater
         return $this;
     }
 
+    /**
+     * What to do instead of ending the process once the code on disk has
+     * changed: a caller still waiting for its answer is sent it first.
+     */
+    public function whenLeaving(Closure $leave): self
+    {
+        $this->leave = $leave;
+
+        return $this;
+    }
+
+    /** Whether a try is under way and wants to be called again soon. */
+    public function isUnderWay(): bool
+    {
+        return ($this->state()['state'] ?? '') === 'working';
+    }
+
     public static function version(?string $base = null): string
     {
         $version = trim((string) @file_get_contents(($base ?? base_path()).'/VERSION'));

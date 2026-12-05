@@ -23,13 +23,40 @@ class UpdateController extends Controller
             return response()->json(['error' => 'unauthenticated'], 401);
         }
 
-        // After the answer has gone: Banij does not wait for the work. Banij hangs
-        // up once it has the answer; the work must not end with it (LiteSpeed and
-        // some PHP-FPM setups stop a script whose caller has gone).
+        // The work must not end with the caller (LiteSpeed and some PHP-FPM
+        // setups stop a script whose caller has gone).
         ignore_user_abort(true);
+
+        // Banij says it waits on the line: the work is done before the answer,
+        // so nothing is left to run afterwards, which shared hosting may stop.
+        if ((int) $request->header('X-Banij-Wait', '0') >= (int) config('updates.seconds_per_run') + 10) {
+            return $this->whileBanijWaits();
+        }
+
+        // An older Banij hangs up at once: the work comes after the answer.
         app()->terminating(static fn () => app(Updater::class)->run());
 
         return response()->json(['version' => Updater::version()], 202);
+    }
+
+    private function whileBanijWaits(): JsonResponse
+    {
+        $updater = app(Updater::class)->whenLeaving(static function (): void {
+            // The code on disk is the new version now: answer without loading any
+            // more of it, and end. Banij asks again for the rest.
+            if (! headers_sent()) {
+                http_response_code(200);
+                header('Content-Type: application/json');
+            }
+
+            echo json_encode(['version' => Updater::version(), 'more' => true]);
+
+            exit;
+        });
+
+        $updater->run();
+
+        return response()->json(['version' => Updater::version(), 'more' => $updater->isUnderWay()]);
     }
 
     private function isFromBanij(Request $request): bool

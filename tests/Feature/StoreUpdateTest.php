@@ -469,6 +469,7 @@ function updateTestCall(TestCase $test, array $change = []): TestResponse
     return $test->call('POST', '/banij/update', server: [
         'HTTP_AUTHORIZATION' => Signature::authorization($change['id'] ?? 'wsk_TEST', $signature),
         'HTTP_X_BANIJ_TIMESTAMP' => $timestamp, 'HTTP_X_BANIJ_NONCE' => $nonce, 'CONTENT_TYPE' => 'application/json',
+        ...(isset($change['wait']) ? ['HTTP_X_BANIJ_WAIT' => (string) $change['wait']] : []),
     ], content: $change['body'] ?? '{}');
 }
 
@@ -486,6 +487,36 @@ it('looks for an update only when Banij really asks, and once per asking', funct
     }
 
     expect($this->get('/banij/update')->isSuccessful())->toBeFalse();
+});
+
+it('does the work while Banij waits on the line, and says whether there is more', function () {
+    $updater = Mockery::mock(Updater::class);
+    $updater->shouldReceive('whenLeaving')->once()->andReturnSelf();
+    $updater->shouldReceive('run')->once();
+    $updater->shouldReceive('isUnderWay')->andReturn(true);
+    $this->app->instance(Updater::class, $updater);
+
+    updateTestCall($this, ['wait' => 40])->assertOk()->assertExactJson(['version' => Updater::version(), 'more' => true]);
+});
+
+it('works after the answer for a Banij that does not wait, or not long enough', function (?int $wait) {
+    $updater = Mockery::mock(Updater::class);
+    $updater->shouldReceive('run')->once();
+    $updater->shouldNotReceive('whenLeaving');
+    $this->app->instance(Updater::class, $updater);
+
+    updateTestCall($this, $wait === null ? [] : ['wait' => $wait])->assertStatus(202);
+})->with([null, 5]);
+
+it('knows when a try is under way', function () {
+    $updater = new Updater(app(Client::class), Mockery::mock(SiteCheck::class), updateTestBackup($this->shop->base));
+    $updater->at($this->shop->base, fn () => null);
+
+    expect($updater->isUnderWay())->toBeFalse();
+    $this->shop->put('storage/app/updates/state.json', json_encode(['state' => 'working', 'step' => 'download']));
+    expect($updater->isUnderWay())->toBeTrue();
+    $this->shop->put('storage/app/updates/state.json', json_encode(['state' => 'updated', 'step' => 'idle']));
+    expect($updater->isUnderWay())->toBeFalse();
 });
 
 it('tells Banij its version with every call', function () {
