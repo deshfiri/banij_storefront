@@ -233,9 +233,25 @@ it('installs a genuine version, keeps what is the shop\'s own, and tells Banij',
     expect($this->shop->state()['state'])->toBe('updated');
 });
 
+it('says what its hosting lacks each time it asks, so Banij knows before sending a version', function () {
+    chmod($this->shop->base.'/public', 0555);
+
+    try {
+        $this->shop->run();
+    } finally {
+        chmod($this->shop->base.'/public', 0755);
+    }
+
+    parse_str($this->shop->erp->calls('GET', '/updates')[0]['query'], $asked);
+    expect($asked)->toMatchArray(['needs' => 'not_writable:/public', 'php' => PHP_VERSION]);
+});
+
 it('tells Banij when it runs the version already, rather than leaving it to ask', function () {
     $this->shop->put('VERSION', "1.2.0\n");
     $this->shop->run();
+
+    parse_str($this->shop->erp->calls('GET', '/updates')[0]['query'], $asked);
+    expect($asked['needs'])->toBe('none');
 
     expect(collect($this->shop->told)->last())->toMatchArray(['version' => '1.2.0', 'target' => '1.2.0', 'attempt' => '7', 'state' => 'updated'])
         ->and($this->shop->erp->calls('GET', '/updates/1.2.0/chunks/0'))->toBe([])
@@ -285,7 +301,7 @@ it('refuses a version that is not genuine, and stays as it was', function (Closu
     expect($this->shop->text('VERSION'))->toBe("1.1.0\n")
         ->and($this->shop->text('app/Shop.php'))->toBe('<?php // old')
         ->and($this->shop->visit('/'))->toBeNull()
-        ->and(collect($this->shop->told)->last())->toMatchArray(['state' => 'failed', 'reason' => $reason, 'version' => '1.1.0']);
+        ->and(collect($this->shop->told)->last())->toMatchArray(['state' => 'failed', 'reason' => $reason, 'version' => '1.1.0', 'target' => '1.2.0', 'attempt' => '7']);
 })->with([
     'somebody else\'s key' => [function (UpdateTestShop $shop) {
         $raw = base64_decode($shop->wanted['manifest']);
@@ -308,6 +324,17 @@ it('refuses a version that is not genuine, and stays as it was', function (Closu
         }
     }, 'not_readable'],
 ]);
+
+it('says which try it stopped on even before the version is verified, whatever an earlier try left', function () {
+    // What an earlier try wrote down names another version and another try.
+    $this->shop->put('storage/app/updates/state.json', (string) json_encode(['state' => 'manual', 'step' => 'idle', 'version' => '1.0.9', 'attempt' => '3', 'told' => true]));
+    $raw = base64_decode($this->shop->wanted['manifest']);
+    $this->shop->wanted['signature'] = base64_encode(sodium_crypto_sign_detached($raw, sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair())));
+
+    $this->shop->run();
+
+    expect(collect($this->shop->told)->last())->toMatchArray(['state' => 'failed', 'reason' => 'not_genuine', 'target' => '1.2.0', 'attempt' => '7']);
+});
 
 it('leaves a shop alone that cannot take it by itself, and says why', function (Closure $change, string $state, string $reason) {
     $elsewhere = $change($this->shop) === 'elsewhere';
