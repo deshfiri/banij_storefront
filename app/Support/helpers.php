@@ -95,6 +95,31 @@ if (! function_exists('paragraphs')) {
     }
 }
 
+if (! function_exists('product_description_html')) {
+    /**
+     * A product's description as safe HTML for its page, or '' when it has none.
+     *
+     * Banij's formatted `description_html` (headings, lists, tables, links,
+     * alignment), cleaned again here with the formatted profile; otherwise the
+     * plain `description` — an older Banij, or a Partner's own wording — as
+     * escaped paragraphs.
+     *
+     * @param  array<string, mixed>  $product
+     */
+    function product_description_html(array $product): string
+    {
+        $html = is_string($product['description_html'] ?? null)
+            ? \App\Support\SafeHtml::cleanFormatted($product['description_html'])
+            : '';
+
+        if (trim(strip_tags($html, '<hr><table>')) === '') {
+            $html = \App\Support\SafeHtml::fromPlainText(is_string($product['description'] ?? null) ? $product['description'] : '');
+        }
+
+        return $html;
+    }
+}
+
 if (! function_exists('on_colour')) {
     /**
      * Black or white text, whichever reads better on a shop's chosen colour

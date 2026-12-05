@@ -919,79 +919,30 @@
             savedPath = [];
         }
 
-        // The postcode comes from the area; "Change" is for the rare address
-        // that needs another. One typed is kept until another area is chosen.
+        // The postcode comes from the area and is never shown: the hidden
+        // field carries the area's own, or one kept with the address before
+        // until another area is chosen.
         var postcodeField = document.getElementById('postcode');
-        var postcodeLine = place.querySelector('[data-postcode-line]');
-        var postcodeValue = place.querySelector('[data-postcode-value]');
-        var postcodeEdit = place.querySelector('[data-postcode-edit]');
-        var postcodeInput = document.getElementById('postcode-edit');
-        var postcodeOptions = document.getElementById('postcode-options');
         var savedPostcode = postcodeField ? postcodeField.value : '';
-        var ownPostcode = null;
         var postcodeArea = null;
 
         var showPostcode = function (area) {
-            if (!postcodeField || !postcodeLine) {
+            if (!postcodeField) {
                 return;
             }
 
             if (!area) {
                 postcodeArea = null;
                 postcodeField.value = '';
-                postcodeLine.hidden = true;
-                postcodeEdit.hidden = true;
                 return;
             }
 
-            var suggested = area.postal_code || '';
-
-            if (!postcodeArea && savedPostcode !== '' && savedPostcode !== suggested) {
-                // An address kept before with a postcode of its own.
-                ownPostcode = savedPostcode;
-            } else if (postcodeArea && postcodeArea !== area.id) {
-                ownPostcode = null;
-                postcodeEdit.hidden = true;
-            }
+            var kept = !postcodeArea && savedPostcode !== '' ? savedPostcode : '';
 
             savedPostcode = '';
             postcodeArea = area.id;
-            var code = ownPostcode || suggested;
-            postcodeField.value = code;
-            postcodeValue.textContent = code;
-            postcodeLine.hidden = code === '' || !postcodeEdit.hidden;
-
-            postcodeOptions.innerHTML = '';
-            (area.postal_codes || []).forEach(function (option) {
-                var item = document.createElement('option');
-                item.value = option;
-                postcodeOptions.appendChild(item);
-            });
-
-            if (code === '') {
-                postcodeEdit.hidden = false;
-            }
+            postcodeField.value = kept || area.postal_code || '';
         };
-
-        if (postcodeLine) {
-            place.querySelector('[data-postcode-change]').addEventListener('click', function () {
-                postcodeInput.value = postcodeField.value;
-                postcodeLine.hidden = true;
-                postcodeEdit.hidden = false;
-                postcodeInput.focus();
-            });
-
-            postcodeInput.addEventListener('input', function () {
-                var typed = postcodeInput.value.replace(/\D/g, '').slice(0, 4);
-                postcodeInput.value = typed;
-
-                if (typed.length === 4) {
-                    ownPostcode = typed;
-                    postcodeField.value = typed;
-                    postcodeValue.textContent = typed;
-                }
-            });
-        }
 
         var tell = function (area) {
             showPostcode(area);

@@ -59,7 +59,7 @@ it('reads the places again after Banij says the delivery settings changed', func
     expect($erp->calls('GET', '/delivery/districts'))->toHaveCount(3);
 });
 
-it('draws the checkout page with its District and Area boxes, the postcode from the area, and the ERP\'s own figures', function () {
+it('draws the checkout page with its District and Area boxes, the postcode hidden and taken from the area, and the ERP\'s own figures', function () {
     FakeErp::shop()->on('POST /checkout/quote', fn () => [200, ['data' => FakeErp::quoteData(2)]]);
 
     $html = storefrontGet($this, '/checkout', [], [Basket::COOKIE => storefrontBasket()])->assertOk()->getContent();
@@ -67,8 +67,10 @@ it('draws the checkout page with its District and Area boxes, the postcode from 
     expect($html)
         ->toContain('id="place-district"')
         ->toContain('id="place-area"')
-        ->toContain('data-postcode-line')
-        ->toContain('name="postcode"')
+        // The postcode is sent from the area, never shown or asked for.
+        ->not->toContain('data-postcode-line')
+        ->not->toContain('id="postcode-edit"')
+        ->toContain('type="hidden" name="postcode"')
         ->not->toContain('id="area-division"')
         ->not->toContain('id="area-upazila"')
         ->toContain('co-summary')
