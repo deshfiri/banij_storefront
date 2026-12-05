@@ -233,6 +233,28 @@ it('installs a genuine version, keeps what is the shop\'s own, and tells Banij',
     expect($this->shop->state()['state'])->toBe('updated');
 });
 
+it('tells Banij when it runs the version already, rather than leaving it to ask', function () {
+    $this->shop->put('VERSION', "1.2.0\n");
+    $this->shop->run();
+
+    expect(collect($this->shop->told)->last())->toMatchArray(['version' => '1.2.0', 'target' => '1.2.0', 'attempt' => '7', 'state' => 'updated'])
+        ->and($this->shop->erp->calls('GET', '/updates/1.2.0/chunks/0'))->toBe([])
+        ->and($this->shop->text('app/Shop.php'))->toBe('<?php // old');
+});
+
+it('keeps working after Banij has hung up', function () {
+    $updater = Mockery::mock(Updater::class);
+    $updater->shouldReceive('run')->atLeast()->once();
+    $this->app->instance(Updater::class, $updater);
+    ignore_user_abort(false);
+
+    updateTestCall($this, [])->assertStatus(202);
+
+    expect((bool) ignore_user_abort())->toBeTrue()
+        // LiteSpeed (cPanel) is told the same for this address.
+        ->and(file_get_contents(public_path('.htaccess')))->toContain('RewriteRule ^banij/update$ - [E=noabort:1');
+});
+
 it('does it a little at a time when it has little time', function () {
     config(['updates.seconds_per_run' => 0]);
     $calls = 0;

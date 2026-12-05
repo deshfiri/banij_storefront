@@ -13,10 +13,6 @@ use App\Http\Middleware\CaptureAttribution;
 use App\Http\Middleware\LoadStorefront;
 use Illuminate\Support\Facades\Route;
 
-// The deploy hook (clear caches, migrate, link storage) for hosts with no shell.
-// Off unless CC_TOKEN is set; it never replaces an APP_KEY that is already there.
-Route::get('/cc/{token}', [SystemController::class, 'deploy'])->name('deploy')->middleware('throttle:5,1');
-
 // Choosing a language needs nothing from the shop, so it works even while the shop is
 // closed, under maintenance or unreachable (those pages carry the switch too).
 Route::post('/locale', [SystemController::class, 'locale'])->name('locale.update');

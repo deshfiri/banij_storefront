@@ -23,7 +23,10 @@ class UpdateController extends Controller
             return response()->json(['error' => 'unauthenticated'], 401);
         }
 
-        // After the answer has gone: Banij does not wait for the work.
+        // After the answer has gone: Banij does not wait for the work. Banij hangs
+        // up once it has the answer; the work must not end with it (LiteSpeed and
+        // some PHP-FPM setups stop a script whose caller has gone).
+        ignore_user_abort(true);
         app()->terminating(static fn () => app(Updater::class)->run());
 
         return response()->json(['version' => Updater::version()], 202);

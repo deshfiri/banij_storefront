@@ -5,10 +5,12 @@ use App\Models\ProductReview;
 use App\Services\LogoPalette;
 use App\Support\Tracking;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Tests\Support\FakeErp;
 
 /*
@@ -37,6 +39,18 @@ it('runs the deploy hook without ever replacing an APP_KEY that is already set',
     $this->get('/cc/a-long-deploy-token-0123456789')->assertOk()->assertSee('Nothing to migrate.');
 
     expect($ran)->toContain('optimize:clear')->toContain('migrate')->not->toContain('key:generate');
+});
+
+it('sets up a fresh install whose cache and sessions are kept in tables that do not exist yet', function () {
+    config(['cache.default' => 'database', 'session.driver' => 'database', 'services.cc_token' => 'a-long-deploy-token-0123456789', 'storefront.migrate_token' => null]);
+    Schema::dropIfExists('cache');
+    Schema::dropIfExists('sessions');
+    Cache::store('file')->flush();
+    Artisan::shouldReceive('call')->andReturn(0);
+    Artisan::shouldReceive('output')->andReturn('Migrated.');
+
+    $this->get('/migrate')->assertOk()->assertSee('Migrated.');
+    $this->get('/cc/a-long-deploy-token-0123456789')->assertOk()->assertSee('Migrated.');
 });
 
 it('takes the order link token out of every page address sent to an advertising platform', function () {
