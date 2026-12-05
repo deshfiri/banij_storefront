@@ -77,15 +77,22 @@
 
 @if ($stale)<p class="flash flash-warning" role="status">{{ t('order.stale') }}</p>@endif
 
-@if ($paymentReturn === 'return' && $awaitingPayment)
-    {{-- Back from the gateway, not yet confirmed by Banij: the page follows the order and reloads once it moves. --}}
-    <p class="flash flash-info" role="status" data-order-poll="{{ route('orders.status', ['id' => (string) $local['public_id']]) }}" data-order-status="{{ $status }}" data-still="{{ t('order.payment_still_processing') }}">{{ t('order.payment_processing') }}</p>
-@elseif (in_array($paymentReturn, ['cancel', 'cancelled', 'fail', 'failed'], true) && $awaitingPayment)
-    <p class="flash flash-warning" role="status">{{ t('order.payment_not_completed') }}</p>
+@php
+    // Where the payment stands by Banij's own word (never the query string).
+    $paymentState = is_string($payment['state'] ?? null) ? $payment['state'] : null;
+    $paymentEnded = in_array($paymentState, ['failed', 'cancelled'], true)
+        || in_array($paymentReturn, ['cancel', 'cancelled', 'fail', 'failed'], true);
+@endphp
+@if ($paymentReturn !== '' && $paymentState === 'paid')
+    <p class="flash flash-success" role="status">{{ t('order.payment_received') }}</p>
 @elseif ($paymentReturn === 'expired')
     <p class="flash flash-warning" role="status">{{ t('order.payment_link_expired') }}</p>
+@elseif ($paymentReturn !== '' && $paymentEnded)
+    {{-- Not completed: with Pay now below while the order still waits, or closed if its time ran out. --}}
+    <p class="flash flash-warning" role="status">{{ t($awaitingPayment ? 'order.payment_not_completed' : 'order.payment_not_completed_closed') }}</p>
 @elseif ($paymentReturn !== '' && $awaitingPayment)
-    <p class="flash flash-info" role="status">{{ t('order.payment_processing') }}</p>
+    {{-- Back from the gateway, not yet confirmed by Banij: the page follows the order and reloads once it settles. --}}
+    <p class="flash flash-info" role="status" data-order-poll="{{ route('orders.status', ['id' => (string) $local['public_id']]) }}" data-order-status="{{ $status }}" data-still="{{ t('order.payment_still_processing') }}">{{ t('order.payment_processing') }}</p>
 @endif
 
 @if ($awaitingPayment)

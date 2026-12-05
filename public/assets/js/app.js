@@ -3317,10 +3317,14 @@
         window.fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
             .then(function (response) { return response.ok ? response.json() : null; })
             .then(function (answer) {
-                if (answer && answer.status && answer.status !== was) {
-                    // Moved on (paid, or the payment ended): the page shows where it stands.
+                var state = answer && (answer.payment_state || answer.payment_status);
+                var failed = state === 'failed' || state === 'cancelled';
+                if (answer && ((answer.status && answer.status !== was) || state === 'paid' || failed)) {
+                    // Settled either way: the page shows where it stands. The
+                    // outcome stays in the address, so a paid order still counts
+                    // as a purchase and a failed one says so and offers Pay now.
                     var here = new URL(window.location.href);
-                    here.searchParams.delete('payment');
+                    here.searchParams.set('payment', failed ? 'fail' : 'paid');
                     window.location.replace(here.pathname + here.search);
                     return;
                 }

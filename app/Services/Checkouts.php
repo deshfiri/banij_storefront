@@ -161,7 +161,7 @@ final class Checkouts
         $checkout->refresh();
 
         try {
-            $body = self::orderBody($checkout, $quote, $returnUrl);
+            $body = self::orderBody($checkout, $quote, self::returnUrlFor($returnUrl, (string) $checkout->reference));
 
             if ($tracking !== []) {
                 $body['tracking'] = $tracking;
@@ -212,6 +212,27 @@ final class Checkouts
         $base = rtrim((string) config('app.url'), '/');
 
         return str_starts_with($base, 'https://') ? $base.'/payment/return' : null;
+    }
+
+    /**
+     * The return address for one checkout: the shop's, carrying an opaque,
+     * signed reference to the checkout. A customer who finishes paying in
+     * another browser — a bank app's, or on another of the shop's addresses —
+     * comes back without this session, and the reference is how the shop
+     * still knows the order is theirs. It names no person and no amount.
+     */
+    public static function returnUrlFor(?string $base, string $reference): ?string
+    {
+        if ($base === null) {
+            return null;
+        }
+
+        return $base.'?'.http_build_query(['r' => $reference, 's' => self::returnSignature($reference)]);
+    }
+
+    public static function returnSignature(string $reference): string
+    {
+        return substr(hash_hmac('sha256', 'payment-return|'.$reference, (string) config('app.key')), 0, 32);
     }
 
     public static function prune(int $draftDays = 14): int

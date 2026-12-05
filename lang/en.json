@@ -177,6 +177,8 @@
     "order.payment_processing": "Thanks — we are confirming your payment with the bank. This page updates by itself in a moment.",
     "order.payment_link_expired": "That payment link has expired. If the order is still waiting for payment, use Pay now to start again.",
     "order.payment_not_completed": "The payment was not completed, and nothing was charged. You can try again below.",
+    "order.payment_not_completed_closed": "The payment was not completed, and nothing was charged. This order has now been closed; you are welcome to order again.",
+    "order.payment_received": "Payment received — thank you. Your order is confirmed and on its way to being packed.",
     "order.payment_still_processing": "Your payment is still being confirmed. You will get a message when it is done; you can also refresh this page later.",
     "order.pay_title": "Payment needed",
     "order.pay_body": "Complete your payment to confirm the order.",
