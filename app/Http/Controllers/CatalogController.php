@@ -62,12 +62,14 @@ class CatalogController extends Controller
             'attributes' => is_array($request->query('attributes')) ? $request->query('attributes') : [],
         ];
 
+        // Numbered pages; a "Show more" link from before them still opens by cursor.
         $cursor = request_string($request, 'cursor');
+        $number = $cursor === '' ? max(1, min(99999, (int) request_string($request, 'page'))) : null;
         $error = null;
-        $page = ['products' => [], 'next_cursor' => null, 'has_more' => false];
+        $page = ['products' => [], 'next_cursor' => null, 'has_more' => false, 'page' => null, 'last_page' => null, 'total' => null];
 
         try {
-            $page = $this->catalog->products($filters, $cursor !== '' ? $cursor : null, 24);
+            $page = $this->catalog->products($filters, $cursor !== '' ? $cursor : null, 24, $number);
         } catch (ErpException $exception) {
             // The ERP names a bad filter in words; a customer sees one sentence.
             $error = $exception->status === 422 ? 'catalog.bad_filter' : 'catalog.unavailable';
@@ -101,7 +103,6 @@ class CatalogController extends Controller
 
         return view('catalog.index', [
             'title' => (string) $title,
-            'category' => $category,
             'products' => $page['products'],
             'nextCursor' => $page['next_cursor'],
             'hasMore' => $page['has_more'],
@@ -111,6 +112,9 @@ class CatalogController extends Controller
             'categorySlug' => $slug,
             'error' => $error,
             'hasCursor' => $cursor !== '',
+            'pageNumber' => $page['page'],
+            'lastPage' => $page['last_page'],
+            'total' => $page['total'],
         ]);
     }
 

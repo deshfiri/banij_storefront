@@ -26,14 +26,20 @@ final class Catalog
     public function __construct(private readonly Client $erp, private readonly ApiCache $cache) {}
 
     /**
+     * One page of products: by `$page` number when given, else by cursor.
+     * `page`, `last_page` and `total` are null from a Banij that does not
+     * number its pages yet; the cursor then still works.
+     *
      * @param  array<string, mixed>  $filters
-     * @return array{products: list<array<string, mixed>>, next_cursor: string|null, has_more: bool}
+     * @return array{products: list<array<string, mixed>>, next_cursor: string|null, has_more: bool, page: int|null, last_page: int|null, total: int|null}
      */
-    public function products(array $filters = [], ?string $cursor = null, int $limit = 24): array
+    public function products(array $filters = [], ?string $cursor = null, int $limit = 24, ?int $page = null): array
     {
         $query = self::query($filters) + ['limit' => max(1, min(48, $limit))];
 
-        if ($cursor !== null && $cursor !== '') {
+        if ($page !== null) {
+            $query['page'] = max(1, $page);
+        } elseif ($cursor !== null && $cursor !== '') {
             $query['cursor'] = $cursor;
         }
 
@@ -50,6 +56,9 @@ final class Catalog
             'products' => array_values(array_filter(is_array($response['data'] ?? null) ? $response['data'] : [], 'is_array')),
             'next_cursor' => is_string($meta['next_cursor'] ?? null) ? $meta['next_cursor'] : null,
             'has_more' => (bool) ($meta['has_more'] ?? false),
+            'page' => is_int($meta['page'] ?? null) ? $meta['page'] : null,
+            'last_page' => is_int($meta['last_page'] ?? null) ? $meta['last_page'] : null,
+            'total' => is_int($meta['total'] ?? null) ? $meta['total'] : null,
         ];
     }
 

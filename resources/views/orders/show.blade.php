@@ -29,13 +29,13 @@
 </header>
 
 @php $progress = \App\Support\OrderProgress::for($order); @endphp
-{{-- Order progress: the eleven steps, the ones done ticked and the current one marked. --}}
+{{-- Order progress: Banij's steps, the ones done ticked and the current one marked. --}}
 <section class="op-track op-{{ $progress['state'] }}" aria-labelledby="op-title">
     <div class="op-head">
         <h2 id="op-title" class="op-title">{{ t('progress.title') }}</h2>
         <span class="op-now">{{ t('progress.'.$progress['steps'][$progress['current']]) }}</span>
     </div>
-    @if (in_array($progress['state'], ['cancelled', 'on_hold', 'failed', 'returned'], true))
+    @if (! in_array($progress['state'], ['active', 'done'], true))
         <p class="op-alert op-alert-{{ $progress['state'] }}" role="status">{{ t('progress.state.'.$progress['state']) }}</p>
     @endif
     <ol class="op-steps" data-op-steps>
@@ -55,8 +55,7 @@
     </ol>
 
     {{-- Cancelling: open until the order is dispatched (pay / code screens below carry their own). --}}
-    @php $dispatchedStep = array_search('dispatched', $progress['steps'], true); @endphp
-    @if ($progress['state'] === 'active' && $progress['current'] < $dispatchedStep && ! $awaitingPayment && ! $awaitingCode)
+    @if ($progress['state'] === 'active' && $progress['current'] < $progress['locked_from'] && ! $awaitingPayment && ! $awaitingCode)
         <div class="op-foot">
             <p class="op-hint">{{ t('order.cancel_until') }}</p>
             <form action="{{ route('orders.cancel', $routeParams) }}" method="post" data-confirm="{{ t('order.cancel_confirm') }}">
@@ -67,7 +66,7 @@
                 </button>
             </form>
         </div>
-    @elseif ($progress['state'] === 'active' && $progress['current'] >= $dispatchedStep)
+    @elseif ($progress['state'] === 'active' && $progress['current'] >= $progress['locked_from'])
         <div class="op-foot"><p class="op-hint">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
             {{ t('order.cancel_locked') }}

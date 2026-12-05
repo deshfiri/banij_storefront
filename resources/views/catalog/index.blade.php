@@ -106,7 +106,7 @@
             <div class="pg-head-text">
                 <p class="pg-eyebrow">{{ ($category['parent']['name'] ?? '') !== '' ? $category['parent']['name'] : t('catalog.category_label') }}</p>
                 <h1 class="pg-title">{{ $title }}</h1>
-                <p class="pg-sub">{{ t('catalog.product_count', ['n' => num((string) count($products))]) }}</p>
+                <p class="pg-sub">{{ t('catalog.product_count', ['n' => num((string) ($total ?? count($products)))]) }}</p>
             </div>
         @else
             <h1 class="pg-title">{{ $title }}</h1>
@@ -251,14 +251,63 @@
                 @endforeach
             </div>
 
-            <nav class="sh-pager" aria-label="{{ t('catalog.pagination') }}">
-                @if ($hasCursor)
-                    <a class="btn btn-quiet" href="{{ $baseUrl($keepWithoutCategory()) }}">{{ t('catalog.first_page') }}</a>
+            @if ($lastPage !== null && $pageNumber !== null)
+                @if ($lastPage > 1)
+                    @php
+                        // The first and last page, the ones beside this one, and a gap for the rest.
+                        $shown = [1, $lastPage];
+                        foreach (range(max(1, $pageNumber - 1), min($lastPage, $pageNumber + 1)) as $n) {
+                            $shown[] = $n;
+                        }
+                        if ($pageNumber <= 3) {
+                            $shown = array_merge($shown, range(1, min($lastPage, 4)));
+                        }
+                        if ($pageNumber >= $lastPage - 2) {
+                            $shown = array_merge($shown, range(max(1, $lastPage - 3), $lastPage));
+                        }
+                        $shown = array_values(array_unique($shown));
+                        sort($shown);
+                        $pageUrl = static fn (int $n): string => $baseUrl($keepWithoutCategory(['page' => $n > 1 ? $n : null]));
+                        $chevron = static fn (string $points): string => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="'.$points.'"/></svg>';
+                    @endphp
+                    <nav class="sh-pager pager" aria-label="{{ t('catalog.pagination') }}">
+                        @if ($pageNumber > 1)
+                            <a class="pager-btn pager-step" rel="prev" href="{{ $pageUrl($pageNumber - 1) }}">{!! $chevron('15 18 9 12 15 6') !!}<span class="pager-word">{{ t('catalog.previous') }}</span></a>
+                        @else
+                            <span class="pager-btn pager-step" aria-disabled="true">{!! $chevron('15 18 9 12 15 6') !!}<span class="pager-word">{{ t('catalog.previous') }}</span></span>
+                        @endif
+
+                        @foreach ($shown as $index => $n)
+                            @if ($index > 0 && $n - $shown[$index - 1] > 1)
+                                <span class="pager-gap" aria-hidden="true">…</span>
+                            @endif
+                            @if ($n === $pageNumber)
+                                <span class="pager-btn is-on" aria-current="page" aria-label="{{ t('catalog.page_n', ['n' => num((string) $n)]) }}">{{ num((string) $n) }}</span>
+                            @else
+                                <a class="pager-btn" href="{{ $pageUrl($n) }}" aria-label="{{ t('catalog.page_n', ['n' => num((string) $n)]) }}">{{ num((string) $n) }}</a>
+                            @endif
+                        @endforeach
+
+                        @if ($pageNumber < $lastPage)
+                            <a class="pager-btn pager-step" rel="next" href="{{ $pageUrl($pageNumber + 1) }}"><span class="pager-word">{{ t('catalog.next_page') }}</span>{!! $chevron('9 18 15 12 9 6') !!}</a>
+                        @else
+                            <span class="pager-btn pager-step" aria-disabled="true"><span class="pager-word">{{ t('catalog.next_page') }}</span>{!! $chevron('9 18 15 12 9 6') !!}</span>
+                        @endif
+
+                        <p class="pager-of">{{ t('catalog.page_of', ['page' => num((string) $pageNumber), 'last' => num((string) $lastPage)]) }}</p>
+                    </nav>
                 @endif
-                @if ($hasMore && $nextCursor !== null)
-                    <a class="btn" rel="next" href="{{ $baseUrl($keepWithoutCategory(['cursor' => $nextCursor])) }}">{{ t('catalog.next') }}</a>
-                @endif
-            </nav>
+            @else
+                {{-- A Banij that does not number its pages yet: more by cursor, as before. --}}
+                <nav class="sh-pager" aria-label="{{ t('catalog.pagination') }}">
+                    @if ($hasCursor)
+                        <a class="btn btn-quiet" href="{{ $baseUrl($keepWithoutCategory()) }}">{{ t('catalog.first_page') }}</a>
+                    @endif
+                    @if ($hasMore && $nextCursor !== null)
+                        <a class="btn" rel="next" href="{{ $baseUrl($keepWithoutCategory(['cursor' => $nextCursor])) }}">{{ t('catalog.next') }}</a>
+                    @endif
+                </nav>
+            @endif
         @endif
     </section>
 @endsection

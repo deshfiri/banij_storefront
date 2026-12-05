@@ -3,19 +3,32 @@
 namespace App\Support;
 
 /**
- * Where an order stands, as the eleven steps a customer follows:
+ * Where an order stands, as the steps a customer follows.
  *
- *   Pending → Confirmed → Processing → Packing → Packed → Dispatched →
- *   Courier booked → Picked up → In transit → Out for delivery → Delivered
+ * Banij's own steps when Banij sends them (its `tracking`, D50) — the same
+ * seven everybody sees, staff and Partners alike:
  *
- * Read from the order the ERP sends, the way the ERP itself groups its statuses
- * into steps (StoreOrderStep): the order's own status for the steps up to
- * Dispatched, and its courier and delivery statuses for the steps after.
- * Nothing here is stored; it is worked out each time from the ERP's answer.
+ *   Pending → Confirmed → Processing → Packed → Shipped → Out for delivery → Delivered
+ *
+ * with an exception (on hold, cancelled, delivery failed, partly delivered,
+ * returned, exchange asked for or done) shown above them. From a Banij that
+ * does not send them yet, the eleven steps worked out here from the order's
+ * own, courier and delivery statuses, as before. Nothing here is stored.
  */
 final class OrderProgress
 {
-    public const STEPS = ['pending', 'confirmed', 'processing', 'packing', 'packed', 'dispatched', 'courier_booked', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered'];
+    /** Banij's steps (D50), in order. */
+    public const STEPS = ['pending', 'confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered'];
+
+    /** The eleven steps worked out for a Banij that does not send its own. */
+    public const LEGACY_STEPS = ['pending', 'confirmed', 'processing', 'packing', 'packed', 'dispatched', 'courier_booked', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered'];
+
+    /** Banij's exception → the state this page shows for it. */
+    private const EXCEPTIONS = [
+        'on_hold' => 'on_hold', 'cancelled' => 'cancelled', 'delivery_failed' => 'failed',
+        'partially_delivered' => 'partially_delivered', 'returned' => 'returned',
+        'exchange_requested' => 'exchange_requested', 'exchanged' => 'exchanged',
+    ];
 
     /** The order's own status → step (the ERP's StoreOrderStep). */
     private const BY_STATUS = [
@@ -46,10 +59,58 @@ final class OrderProgress
 
     /**
      * @param  array<string, mixed>  $order  the ERP's order payload
-     * @return array{steps: list<string>, current: int, state: string}
-     *                                                                 state: 'active', 'done', or why it stopped ('cancelled', 'on_hold', 'failed', 'returned')
+     * @return array{steps: list<string>, current: int, state: string, locked_from: int}
+     *                                                                                   state: 'active', 'done', or why it stopped ('cancelled', 'on_hold', 'failed', 'returned', 'partially_delivered', 'exchange_requested', 'exchanged');
+     *                                                                                   locked_from: the step from which the customer can no longer cancel
      */
     public static function for(array $order): array
+    {
+        return self::fromBanij($order) ?? self::worked($order);
+    }
+
+    /**
+     * Banij's own steps, when it sends them.
+     *
+     * @param  array<string, mixed>  $order
+     * @return array{steps: list<string>, current: int, state: string, locked_from: int}|null
+     */
+    private static function fromBanij(array $order): ?array
+    {
+        $tracking = is_array($order['tracking'] ?? null) ? $order['tracking'] : null;
+        $sent = is_array($tracking['steps'] ?? null) ? array_values(array_filter($tracking['steps'], 'is_array')) : [];
+        $keys = array_map(static fn (array $step): string => (string) ($step['key'] ?? ''), $sent);
+
+        // Only the steps this page knows how to draw; anything else, the old way.
+        if ($keys !== self::STEPS) {
+            return null;
+        }
+
+        $current = 0;
+
+        foreach ($sent as $index => $step) {
+            if (in_array($step['state'] ?? null, ['done', 'current'], true)) {
+                $current = $index;
+            }
+        }
+
+        $exception = is_array($tracking['exception'] ?? null) ? (string) ($tracking['exception']['key'] ?? '') : '';
+        $delivered = ($sent[count($sent) - 1]['state'] ?? null) === 'done';
+
+        return [
+            'steps' => self::STEPS,
+            'current' => $current,
+            'state' => self::EXCEPTIONS[$exception] ?? ($exception !== '' ? 'on_hold' : ($delivered ? 'done' : 'active')),
+            'locked_from' => (int) array_search('shipped', self::STEPS, true),
+        ];
+    }
+
+    /**
+     * The eleven steps, worked out from the order's statuses.
+     *
+     * @param  array<string, mixed>  $order
+     * @return array{steps: list<string>, current: int, state: string, locked_from: int}
+     */
+    private static function worked(array $order): array
     {
         $status = (string) ($order['status'] ?? '');
         $current = self::BY_STATUS[$status] ?? 0;
@@ -76,6 +137,6 @@ final class OrderProgress
             $current = 10;
         }
 
-        return ['steps' => self::STEPS, 'current' => $current, 'state' => $state];
+        return ['steps' => self::LEGACY_STEPS, 'current' => $current, 'state' => $state, 'locked_from' => (int) array_search('dispatched', self::LEGACY_STEPS, true)];
     }
 }
