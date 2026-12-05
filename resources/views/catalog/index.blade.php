@@ -275,32 +275,34 @@
                         $shown = array_values(array_unique($shown));
                         sort($shown);
                         $pageUrl = static fn (int $n): string => $baseUrl($keepWithoutCategory(['page' => $n > 1 ? $n : null]));
-                        $chevron = static fn (string $points): string => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="'.$points.'"/></svg>';
+                        $chevron = static fn (string $points): string => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="'.$points.'"/></svg>';
                     @endphp
-                    <nav class="sh-pager pager" aria-label="{{ t('catalog.pagination') }}">
-                        @if ($pageNumber > 1)
-                            <a class="pager-btn pager-step" rel="prev" href="{{ $pageUrl($pageNumber - 1) }}">{!! $chevron('15 18 9 12 15 6') !!}<span class="pager-word">{{ t('catalog.previous') }}</span></a>
-                        @else
-                            <span class="pager-btn pager-step" aria-disabled="true">{!! $chevron('15 18 9 12 15 6') !!}<span class="pager-word">{{ t('catalog.previous') }}</span></span>
-                        @endif
-
-                        @foreach ($shown as $index => $n)
-                            @if ($index > 0 && $n - $shown[$index - 1] > 1)
-                                <span class="pager-gap" aria-hidden="true">…</span>
-                            @endif
-                            @if ($n === $pageNumber)
-                                <span class="pager-btn is-on" aria-current="page" aria-label="{{ t('catalog.page_n', ['n' => num((string) $n)]) }}">{{ num((string) $n) }}</span>
+                    {{-- One small box like the sort bar: arrows, the pages as chips, the current one in the shop's colour. --}}
+                    <nav class="pager-wrap" aria-label="{{ t('catalog.pagination') }}">
+                        <div class="pager">
+                            @if ($pageNumber > 1)
+                                <a class="pager-btn pager-step" rel="prev" href="{{ $pageUrl($pageNumber - 1) }}" aria-label="{{ t('catalog.previous') }}">{!! $chevron('15 18 9 12 15 6') !!}</a>
                             @else
-                                <a class="pager-btn" href="{{ $pageUrl($n) }}" aria-label="{{ t('catalog.page_n', ['n' => num((string) $n)]) }}">{{ num((string) $n) }}</a>
+                                <span class="pager-btn pager-step" aria-disabled="true">{!! $chevron('15 18 9 12 15 6') !!}<span class="sr-only">{{ t('catalog.previous') }}</span></span>
                             @endif
-                        @endforeach
 
-                        @if ($pageNumber < $lastPage)
-                            <a class="pager-btn pager-step" rel="next" href="{{ $pageUrl($pageNumber + 1) }}"><span class="pager-word">{{ t('catalog.next_page') }}</span>{!! $chevron('9 18 15 12 9 6') !!}</a>
-                        @else
-                            <span class="pager-btn pager-step" aria-disabled="true"><span class="pager-word">{{ t('catalog.next_page') }}</span>{!! $chevron('9 18 15 12 9 6') !!}</span>
-                        @endif
+                            @foreach ($shown as $index => $n)
+                                @if ($index > 0 && $n - $shown[$index - 1] > 1)
+                                    <span class="pager-gap" aria-hidden="true">…</span>
+                                @endif
+                                @if ($n === $pageNumber)
+                                    <span class="pager-btn is-on" aria-current="page" aria-label="{{ t('catalog.page_n', ['n' => num((string) $n)]) }}">{{ num((string) $n) }}</span>
+                                @else
+                                    <a class="pager-btn" href="{{ $pageUrl($n) }}" aria-label="{{ t('catalog.page_n', ['n' => num((string) $n)]) }}">{{ num((string) $n) }}</a>
+                                @endif
+                            @endforeach
 
+                            @if ($pageNumber < $lastPage)
+                                <a class="pager-btn pager-step" rel="next" href="{{ $pageUrl($pageNumber + 1) }}" aria-label="{{ t('catalog.next_page') }}">{!! $chevron('9 18 15 12 9 6') !!}</a>
+                            @else
+                                <span class="pager-btn pager-step" aria-disabled="true">{!! $chevron('9 18 15 12 9 6') !!}<span class="sr-only">{{ t('catalog.next_page') }}</span></span>
+                            @endif
+                        </div>
                         <p class="pager-of">{{ t('catalog.page_of', ['page' => num((string) $pageNumber), 'last' => num((string) $lastPage)]) }}</p>
                     </nav>
                 @endif
