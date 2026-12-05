@@ -21,6 +21,10 @@
     $quickAdd = $inStock && count($variants) === 1 && ($variants[0]['sku'] ?? '') !== '';
     $min = max(1, (int) ($product['min_order_quantity'] ?? 1));
     $fallbackClass = 'card-fallback';
+    // Three pills at most on the picture: the sale and low-stock badges first, then the
+    // shop's own labels from Banij in its order (colours already checked as #rrggbb).
+    $saleBadge = $inStock && $compare !== null;
+    $labels = \App\Services\Catalog::labels($product, 3 - (int) $saleBadge - (int) $lowStock);
     // For the shop's marketing tags (select_item), only when a tag runs.
     $trackAttr = app(\App\Support\Tracking::class)->active()
         ? ' data-track-item="'.e(json_encode(\App\Support\Tracking::item($product), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)).'"'
@@ -33,10 +37,13 @@
         @endif
         <span class="placeholder {{ $fallbackClass }}"{!! $cardImage !== '' ? ' hidden' : '' !!}>{{ mb_substr($name, 0, 1) }}</span>
 
-        @if ($inStock && ($compare !== null || $lowStock))
+        @if ($saleBadge || $lowStock || $labels !== [])
             <span class="v2-badges">
-                @if ($compare !== null)<span class="v2-badge v2-badge-disc">{{ t('product.sale') }}</span>@endif
+                @if ($saleBadge)<span class="v2-badge v2-badge-disc">{{ t('product.sale') }}</span>@endif
                 @if ($lowStock)<span class="v2-badge v2-badge-low">{{ t('product.low_stock', ['n' => num((string) $left)]) }}</span>@endif
+                @foreach ($labels as $label)
+                    <span class="v2-badge v2-badge-label"@if ($label['background'] !== null) style="background-color:{{ $label['background'] }};border-color:{{ $label['background'] }};color:{{ $label['color'] }}"@endif>{{ $label['name'] }}</span>
+                @endforeach
             </span>
         @endif
 

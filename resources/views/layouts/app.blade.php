@@ -331,7 +331,8 @@
         @endif
 
         <div class="mw {{ $pageClass }}">
-            @if ($isHome)
+            {{-- The home page's own lists, unless the shop arranged its sections in Banij (home.blade.php draws those). --}}
+            @if ($isHome && empty($sections))
                 @include('partials.categorybyproduct')
                 @include('partials.trending')
             @endif

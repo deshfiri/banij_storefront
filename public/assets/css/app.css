@@ -360,6 +360,7 @@ fieldset{border:0;min-width:0}
 .see-all{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:500;color:var(--red-ink);white-space:nowrap}
 .see-all svg{transition:transform var(--motion-fast) var(--motion-ease)}
 .see-all:hover{opacity:.85}
+.rail-head .see-all{margin-left:auto}
 @media(hover:hover){.see-all:hover svg{transform:translateX(3px)}}
 @media(max-width:600px){.rail-title{font-size:17px}.rail-bar{height:19px}.see-all{font-size:13px}.home-sect,.rail-section{margin-top:28px}}
 
@@ -401,6 +402,12 @@ a.trust-card:hover{border-color:var(--red-m);box-shadow:var(--shadow-pop)}
    the columns left over stay empty. Used by the home rails, the catalogue and related products. */
 .grid-products,.sh-products{--gap:12px;--card-min:170px;display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fill,minmax(max(var(--card-min),calc((100% - 5 * var(--gap)) / 6 - .1px)),1fr))}
 @media(max-width:599px){.grid-products,.sh-products{--gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* A home page section from Banij: twelve products at most, in fixed columns so they fill
+   two rows of six on a wide screen; four, three and two a row on smaller ones. */
+.grid-products.grid-six{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:1024px){.grid-products.grid-six{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:768px){.grid-products.grid-six{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:599px){.grid-products.grid-six{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .v2-card{position:relative;display:flex;flex-direction:column;height:100%;min-width:0;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;transition:transform var(--motion-control) var(--motion-ease),box-shadow var(--motion-control) var(--motion-ease),border-color var(--motion-control) var(--motion-ease)}
 @media(hover:hover){.v2-card:hover{transform:translateY(-4px);box-shadow:0 8px 28px -10px rgba(15,23,42,.18);border-color:transparent}}
@@ -430,6 +437,8 @@ a.trust-card:hover{border-color:var(--red-m);box-shadow:var(--shadow-pop)}
 .v2-add.is-added .v2-add-check{opacity:1}
 .v2-add.is-added .v2-add-check path{stroke-dashoffset:0;transition:stroke-dashoffset var(--motion-control) var(--motion-enter)}
 .v2-badges{position:absolute;top:8px;left:8px;right:8px;z-index:2;pointer-events:none;display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px}
+/* The shop's own labels from Banij: one line each, cut short rather than wrapped; their colours come inline. */
+.v2-badge-label{display:inline-block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2-oos{position:absolute;inset:0;z-index:2;pointer-events:none;background:rgba(255,255,255,.58);display:flex;align-items:center;justify-content:center;padding:8px;text-align:center}
 .v2-oos span{--label-bg:var(--surface)}
 

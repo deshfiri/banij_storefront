@@ -23,6 +23,15 @@ final class Catalog
     /** Filters the list endpoint understands; anything else is dropped, not forwarded. */
     private const FILTERS = ['q', 'sort', 'price_min', 'price_max', 'category', 'brand', 'in_stock', 'featured', 'flash_deal'];
 
+    /** The most products, or categories, a home page section shows: two rows of six. */
+    public const HOME_LIMIT = 12;
+
+    /** What a home section's "View all" may carry: the listing page's own query. */
+    private const BROWSE = ['q', 'sort', 'price_min', 'price_max', 'category', 'brand', 'in_stock', 'featured', 'flash_deal'];
+
+    /** Of those, the yes/no filters. */
+    private const BROWSE_FLAGS = ['in_stock', 'featured', 'flash_deal'];
+
     public function __construct(private readonly Client $erp, private readonly ApiCache $cache) {}
 
     /**
@@ -194,6 +203,148 @@ final class Catalog
         }
 
         return array_values($found);
+    }
+
+    /**
+     * The home page as the shop arranged it in Banij (`GET /home`): its sections,
+     * in the shop's order, each ready to draw. Empty when this Banij has no such
+     * page (an older one answers 404) or cannot be reached; the home page then
+     * shows its own lists. One read, kept as briefly as the other lists; an
+     * older Banij's 404 is kept too, so it is not asked again on every visit.
+     *
+     * @return list<array{key: string, kind: string, title: string, products: list<array<string, mixed>>, categories: list<array<string, mixed>>, browse: array<string, string>|null}>
+     */
+    public function home(): array
+    {
+        try {
+            $response = $this->cache->remember('home', self::TAG, (int) config('storefront.cache_ttl.catalog'), function (): array {
+                try {
+                    return $this->erp->get('/home');
+                } catch (ErpException $exception) {
+                    if ($exception->status === 404) {
+                        return ['data' => ['sections' => []]];
+                    }
+
+                    throw $exception;
+                }
+            });
+        } catch (ErpException|RuntimeException) {
+            return [];
+        }
+
+        $data = is_array($response['data'] ?? null) ? $response['data'] : [];
+
+        return self::homeSections($data['sections'] ?? null);
+    }
+
+    /**
+     * The sections of `GET /home`, kept only when they can be drawn: a known
+     * kind, something to show (twelve at most), and a "View all" made only of
+     * what the shop's listing understands.
+     *
+     * @return list<array{key: string, kind: string, title: string, products: list<array<string, mixed>>, categories: list<array<string, mixed>>, browse: array<string, string>|null}>
+     */
+    public static function homeSections(mixed $sections): array
+    {
+        $out = [];
+
+        foreach (is_array($sections) ? $sections : [] as $section) {
+            if (! is_array($section) || ! in_array($section['kind'] ?? null, ['products', 'categories'], true)) {
+                continue;
+            }
+
+            $limit = is_int($section['limit'] ?? null) && $section['limit'] > 0 ? min(self::HOME_LIMIT, $section['limit']) : self::HOME_LIMIT;
+            $products = [];
+            $categories = [];
+
+            if ($section['kind'] === 'products') {
+                $products = array_slice(array_values(array_filter(is_array($section['products'] ?? null) ? $section['products'] : [], 'is_array')), 0, $limit);
+            } else {
+                $categories = array_slice(array_values(array_filter(
+                    is_array($section['categories'] ?? null) ? $section['categories'] : [],
+                    static fn ($category): bool => is_array($category) && is_string($category['slug'] ?? null) && $category['slug'] !== '',
+                )), 0, $limit);
+            }
+
+            if ($products === [] && $categories === []) {
+                continue;
+            }
+
+            $key = preg_replace('/[^a-z0-9_-]/', '', strtolower(is_string($section['key'] ?? null) ? $section['key'] : ''));
+
+            $out[] = [
+                'key' => $key !== null && $key !== '' ? $key : 'section-'.(count($out) + 1),
+                'kind' => $section['kind'],
+                'title' => is_string($section['title'] ?? null) ? trim($section['title']) : '',
+                'products' => $products,
+                'categories' => $categories,
+                'browse' => self::browse($section['browse'] ?? null),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * A section's "View all" as the listing's query (`/products?…`), or null.
+     * Keys the listing does not read are dropped; a yes/no filter is `1`.
+     *
+     * @return array<string, string>|null
+     */
+    private static function browse(mixed $browse): ?array
+    {
+        if (! is_array($browse)) {
+            return null;
+        }
+
+        $query = [];
+
+        foreach (self::BROWSE as $name) {
+            $value = $browse[$name] ?? null;
+
+            if (in_array($name, self::BROWSE_FLAGS, true)) {
+                if (in_array($value, [true, 1, '1', 'true'], true)) {
+                    $query[$name] = '1';
+                }
+            } elseif (is_scalar($value) && ! is_bool($value) && trim((string) $value) !== '') {
+                $query[$name] = mb_substr(trim((string) $value), 0, 100);
+            }
+        }
+
+        return $query;
+    }
+
+    /**
+     * The shop's own labels on a product ("New", "Eid special"…), in Banij's
+     * order: a name, and colours only when both are a plain `#rrggbb` (else
+     * null, and the label is drawn in the neutral style). An older Banij
+     * sends none.
+     *
+     * @param  array<string, mixed>  $product
+     * @return list<array{name: string, background: string|null, color: string|null}>
+     */
+    public static function labels(array $product, int $max = 3): array
+    {
+        $labels = [];
+        $valid = static fn (mixed $hex): bool => is_string($hex) && preg_match('/^#[0-9a-fA-F]{6}$/', $hex) === 1;
+
+        foreach (is_array($product['labels'] ?? null) ? $product['labels'] : [] as $label) {
+            $name = is_array($label) && is_string($label['name'] ?? null) ? trim($label['name']) : '';
+
+            if ($name === '') {
+                continue;
+            }
+
+            if (count($labels) >= $max) {
+                break;
+            }
+
+            $styled = $valid($label['background'] ?? null) && $valid($label['color'] ?? null);
+
+            $labels[] = ['name' => $name, 'background' => $styled ? $label['background'] : null, 'color' => $styled ? $label['color'] : null];
+        }
+
+        return $labels;
     }
 
     /**
