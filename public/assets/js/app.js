@@ -2526,7 +2526,8 @@
             if (d.categories.length) {
                 html += '<div class="srch-sect"><p class="srch-label">' + say('categories') + '</p>';
                 d.categories.forEach(function (c) {
-                    html += '<a class="srch-item srch-row" href="' + esc(c.url) + '">' + ICON_CAT + '<span>' + mark(c.name, q) + '</span></a>';
+                    // The category's own icon, drawn by the shop itself; the grid for an older one.
+                    html += '<a class="srch-item srch-row srch-cat" href="' + esc(c.url) + '">' + (typeof c.icon === 'string' && c.icon.indexOf('<svg ') === 0 ? c.icon : ICON_CAT) + '<span>' + mark(c.name, q) + '</span></a>';
                 });
                 html += '</div>';
             }

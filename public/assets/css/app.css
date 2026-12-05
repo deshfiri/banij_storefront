@@ -215,7 +215,10 @@ fieldset{border:0;min-width:0}
 .cat-nav-wrap{border-top:1px solid var(--g5);background:#fff}
 .cat-nav-wrap .mw{max-width:1280px}
 .cat-nav-inner{display:flex;align-items:stretch;min-width:0}
-.cat-link{position:relative;display:inline-block;padding:11px 14px;font-size:13px;font-weight:500;color:var(--g1);white-space:nowrap;flex-shrink:0}
+.cat-link{position:relative;display:inline-flex;align-items:center;gap:6px;padding:11px 14px;font-size:13px;font-weight:500;color:var(--g1);white-space:nowrap;flex-shrink:0}
+.cat-link-ico{display:inline-flex;color:var(--red-ink);opacity:.85}
+.cat-link-ico svg{width:16px;height:16px}
+.cat-link.is-active .cat-link-ico{opacity:1}
 .cat-link:hover{color:var(--red-ink)}
 .cat-link.is-active{color:var(--red-ink);font-weight:600}
 .cat-link.is-active::after{content:'';position:absolute;left:14px;right:14px;bottom:0;height:2.5px;border-radius:3px;background:var(--red)}
@@ -269,6 +272,10 @@ fieldset{border:0;min-width:0}
 .page-home{padding-top:0}
 .pg-head{position:relative;padding:6px 0 14px 18px;margin-bottom:14px}
 .pg-head::before{content:'';position:absolute;left:0;top:4px;bottom:14px;width:4px;border-radius:4px;background:var(--red)}
+.pg-head--cat{display:flex;align-items:center;gap:14px}
+.pg-cat-ico{width:54px;height:54px;flex-shrink:0;border-radius:15px;background:rgba(var(--brand-rgb),.08);color:var(--red-ink);display:flex;align-items:center;justify-content:center}
+.pg-cat-ico svg{width:28px;height:28px}
+.pg-head-text{min-width:0}
 .pg-eyebrow{font-size:11px;font-weight:600;color:var(--g2);text-transform:uppercase;letter-spacing:1.2px;margin:0 0 4px}
 .pg-title{font-size:22px;font-weight:600;color:var(--dk);letter-spacing:-.4px;line-height:1.2}
 .pg-title-q{color:var(--red-ink)}
@@ -1359,6 +1366,7 @@ html.cs-open,html.sh-sheet-open{overflow:hidden}
 .srch-pprice s{font-size:11px;color:var(--g3);font-weight:400}
 .srch-row,.srch-recent{font-size:13.5px;color:var(--ink-2)}
 .srch-row svg,.srch-recent svg{color:var(--g2);flex-shrink:0}
+.srch-cat svg{width:18px;height:18px;color:var(--red-ink)}
 .srch-recent span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .srch-recent .srch-x{font-style:normal;color:var(--g3);font-size:13px;padding:2px 6px;border-radius:6px}
 .srch-recent .srch-x:hover{background:var(--g4);color:var(--dk)}

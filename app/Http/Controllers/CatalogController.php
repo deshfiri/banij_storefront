@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Services\Catalog;
 use App\Services\Reviews;
 use App\Services\Site;
+use App\Support\CategoryIcon;
 use App\Support\Tracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -100,6 +101,7 @@ class CatalogController extends Controller
 
         return view('catalog.index', [
             'title' => (string) $title,
+            'category' => $category,
             'products' => $page['products'],
             'nextCursor' => $page['next_cursor'],
             'hasMore' => $page['has_more'],
@@ -205,7 +207,7 @@ class CatalogController extends Controller
 
         foreach ($this->catalog->categories() as $category) {
             if (count($answer['categories']) < 4 && ($category['slug'] ?? '') !== '' && mb_stripos((string) ($category['name'] ?? ''), $q) !== false) {
-                $answer['categories'][] = ['name' => (string) $category['name'], 'url' => route('categories.show', ['slug' => (string) $category['slug']])];
+                $answer['categories'][] = ['name' => (string) $category['name'], 'url' => route('categories.show', ['slug' => (string) $category['slug']]), 'icon' => CategoryIcon::svg((string) $category['name'])];
             }
         }
 
