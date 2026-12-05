@@ -13,6 +13,10 @@
     RewriteCond %{HTTP:x-xsrf-token} .
     RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:X-XSRF-Token}]
 
+    # LiteSpeed (cPanel): let an update Banij asked for carry on after the answer
+    # has gone, instead of stopping the script when Banij hangs up.
+    RewriteRule ^banij/update$ - [E=noabort:1,E=noconntimeout:1]
+
     # Redirect Trailing Slashes If Not A Folder...
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_URI} (.+)/$

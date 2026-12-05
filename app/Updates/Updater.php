@@ -137,7 +137,12 @@ class Updater
         $manifest = Manifest::verified((string) base64_decode((string) ($wanted['manifest'] ?? ''), true), (string) ($wanted['signature'] ?? ''));
 
         if (version_compare($manifest->version, self::version($this->base), '<=')) {
-            $this->remember(['state' => 'updated', 'step' => 'idle', 'version' => self::version($this->base), 'reason' => null, 'detail' => null]);
+            // It runs this version or a newer one already (put in by hand, say).
+            // That is the answer: Banij is told, rather than asking until it gives up.
+            $this->say($this->remember([
+                'state' => 'updated', 'step' => 'idle', 'version' => $manifest->version,
+                'attempt' => (string) ($wanted['attempt'] ?? '1'), 'reason' => null, 'detail' => null, 'told' => true,
+            ]));
 
             return;
         }
