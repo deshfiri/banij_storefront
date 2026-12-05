@@ -1,5 +1,10 @@
 @extends('layouts.app')
 
+@push('styles')
+    {{-- The shared rich-text rules (.rt) the description is set in. --}}
+    <link rel="stylesheet" href="{{ versioned_asset('css/pages.css') }}">
+@endpush
+
 @use('App\Services\Catalog')
 
 @php
@@ -27,7 +32,8 @@
     $brand = is_array($product['brand'] ?? null) ? $product['brand'] : null;
     $productCategories = array_values(array_filter((array) ($product['categories'] ?? []), 'is_array'));
     $firstCategory = $productCategories[0] ?? null;
-    $paras = paragraphs((string) ($product['description'] ?? ''));
+    $descriptionHtml = product_description_html($product);
+    $hasDescription = $descriptionHtml !== '';
     $hasCompare = $selected !== null && is_array($selected['compare_at_price'] ?? null);
     $productName = (string) ($product['name'] ?? '');
     $chevron = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>';
@@ -225,16 +231,15 @@
 @endphp
 <section class="pd-card pd-tabs-wrap pd-info-tabs" data-tabs>
     <div class="pd-tabs-bar" role="tablist">
-        @if ($paras !== [])
+        @if ($hasDescription)
             <a href="#description" id="tab-description" class="pd-tab is-on" role="tab" data-tab="description" aria-controls="description" aria-selected="true">{{ t('product.description') }}</a>
         @endif
-        <a href="#reviews" id="tab-reviews" class="pd-tab{{ $paras === [] ? ' is-on' : '' }}" role="tab" data-tab="reviews" aria-controls="reviews" aria-selected="{{ $paras === [] ? 'true' : 'false' }}">{{ t('reviews.title') }} <span class="pd-tab-count">{{ num((string) $rv['count']) }}</span></a>
+        <a href="#reviews" id="tab-reviews" class="pd-tab{{ $hasDescription ? '' : ' is-on' }}" role="tab" data-tab="reviews" aria-controls="reviews" aria-selected="{{ $hasDescription ? 'false' : 'true' }}">{{ t('reviews.title') }} <span class="pd-tab-count">{{ num((string) $rv['count']) }}</span></a>
     </div>
 
-    @if ($paras !== [])
-        <div id="description" class="tab-panel pd-prose" role="tabpanel" aria-labelledby="tab-description" data-panel="description">
-            @foreach ($paras as $paragraph)<p>{{ $paragraph }}</p>@endforeach
-        </div>
+    @if ($hasDescription)
+        {{-- Cleaned with SafeHtml's formatted profile, whatever Banij sent. --}}
+        <div id="description" class="tab-panel pd-prose rt" role="tabpanel" aria-labelledby="tab-description" data-panel="description">{!! $descriptionHtml !!}</div>
     @endif
 
     <div id="reviews" class="pd-rev-wrap" role="tabpanel" aria-labelledby="tab-reviews" data-panel="reviews"{!! $reviewErrors->any() ? ' data-open' : '' !!}>

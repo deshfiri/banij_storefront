@@ -71,9 +71,33 @@ html[lang=bn] .rt ol>li::before{content:counter(item,bengali)}
 .rt hr{border:0;height:1px;background:var(--line);margin:28px 0}
 /* A rule right before a main heading: the heading's own line is enough */
 .rt hr:has(+h2){display:none}
+/* The formatted profile (product descriptions): strikethrough, sub/superscript, nested lists, tables. */
+.rt s,.rt del{text-decoration:line-through;text-decoration-thickness:1px;color:var(--ink-3)}
+.rt sub,.rt sup{font-size:.75em;line-height:0;position:relative}
+.rt sup{vertical-align:super}.rt sub{vertical-align:sub}
+.rt li ul>li::before{background:transparent;border:1.5px solid var(--red);width:6px;height:6px}
+.rt li ol>li::before{background:transparent;border:1px solid var(--g3)}
+.rt table{display:block;width:max-content;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border-collapse:collapse;margin:4px 0 18px;font-size:.94em;line-height:1.55;border:1px solid var(--line);border-radius:10px}
+.rt th,.rt td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top;min-width:90px}
+.rt tr>:first-child{border-left:0}.rt tr>:last-child{border-right:0}
+.rt table tr:first-child>*{border-top:0}.rt table tr:last-child>*{border-bottom:0}
+.rt th{background:var(--g5);color:var(--ink);font-weight:600}
+.rt tbody tr:nth-child(even)>td{background:var(--g6)}
+.rt th p,.rt td p{margin:0}
+.rt th p+p,.rt td p+p{margin-top:6px}
+
+/* A description in the product page's tab: the tab sets the measure and size, and a quote is a quote, not a notice. */
+.pd-prose.rt{max-width:none;font-size:14px;line-height:1.8}
+.pd-prose.rt h2{font-size:17px;margin:26px 0 10px;padding-top:18px}
+.pd-prose.rt h3{font-size:15px;margin:20px 0 6px}
+.pd-prose.rt blockquote{padding:12px 16px;background:var(--g6);border:0;border-left:3px solid var(--red);border-radius:0 10px 10px 0;color:var(--ink-2);font-style:italic}
+.pd-prose.rt blockquote::before{content:none}
+.pd-prose.rt p+p{margin-top:0}
+@media(max-width:768px){.pd-prose.rt{font-size:13px;line-height:1.7}.pd-prose.rt h2{font-size:15.5px;margin-top:20px;padding-top:14px}}
 
 @media(max-width:640px){
   .rt{font-size:14.5px;line-height:1.75}
+  .rt th,.rt td{padding:7px 9px;min-width:72px}
   .rt h2{font-size:17px;margin-top:26px;padding-top:20px}
   .rt-numbered h2::before{flex-basis:26px;height:26px;font-size:12.5px}
   .rt-numbered h2~:not(h2){margin-left:0}
