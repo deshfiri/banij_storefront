@@ -6,6 +6,7 @@
         'maintenance' => 'closed.maintenance',
         'preparing' => 'closed.preparing',
         'unreachable' => 'closed.unreachable',
+        'not_connected' => 'closed.not_connected',
         default => 'closed.unavailable',
     };
 @endphp
@@ -15,6 +16,10 @@
     </div>
     <h1>{{ t($key.'_title') }}</h1>
     <p>{{ $message !== null && $message !== '' ? $message : t($key.'_body') }}</p>
+    @if ($closedStatus === 'not_connected' && (config('app.debug') || app()->environment('local')))
+        {{-- For whoever is installing the shop; a customer never sees the setting names. --}}
+        <p data-test="missing-settings">{{ t('closed.not_connected_settings', ['settings' => implode(', ', \App\Erp\Client::missingSettings())]) }}</p>
+    @endif
     @if ($closedStatus === 'unreachable')<div class="nf-cta"><a class="btn" href="{{ url()->current() }}">{{ t('error.retry') }}</a></div>@endif
 </div>
 @endsection

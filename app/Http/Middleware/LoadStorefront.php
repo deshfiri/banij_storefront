@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Erp\Client;
 use App\Services\Basket;
 use App\Services\Catalog;
 use App\Services\Site;
@@ -46,7 +47,7 @@ class LoadStorefront
 
             return response()
                 ->view('errors.closed', [
-                    'closedStatus' => ($site['known'] ?? false) ? $status : 'unreachable',
+                    'closedStatus' => ($site['known'] ?? false) ? $status : (Client::missingSettings() !== [] ? 'not_connected' : 'unreachable'),
                     'message' => $site['maintenance_message'] ?? null,
                 ], 503)
                 ->header('Retry-After', '120');
