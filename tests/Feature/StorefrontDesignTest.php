@@ -130,3 +130,18 @@ it('does not take Laravel\'s own flash data for a visitor message', function () 
     storefrontGet($this, '/cart', ['_flash' => ['old' => ['status'], 'new' => []]])
         ->assertOk();
 });
+
+it('titles the home page with the shop and its tagline, and keeps other pages as "Page · Shop"', function () {
+    FakeErp::shop([FakeErp::productBody('cotton-panjabi')], ['branding' => ['tagline' => 'Bringing unity to your everyday needs!']]);
+
+    expect($this->get('/')->assertOk()->getContent())
+        ->toContain('<title>Test Shop – Bringing unity to your everyday needs!</title>')
+        ->toContain('<meta name="description" content="Bringing unity to your everyday needs!">')
+        ->and($this->get('/products')->assertOk()->getContent())->toContain('<title>All products · Test Shop</title>');
+});
+
+it('titles the home page with the shop alone when it has no tagline', function () {
+    FakeErp::shop([], ['branding' => ['tagline' => null]]);
+
+    expect($this->get('/')->assertOk()->getContent())->toContain('<title>Test Shop</title>')->not->toContain('<meta name="description"');
+});

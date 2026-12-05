@@ -3,7 +3,13 @@
     // The shop's colours (LoadStorefront); the storefront's own on pages drawn without a shop.
     $theme = $theme ?? \App\Services\Theme::fallback();
     $shopName = (string) ($site['name'] ?? config('app.name'));
-    $pageTitle = isset($title) && $title !== '' && $title !== $shopName ? $title . ' · ' . $shopName : $shopName;
+    // The home page's title is the shop and its tagline ("ektto – Bringing unity…"); any other page, "Page · Shop".
+    $tagline = trim((string) ($brand['tagline'] ?? ''));
+    $pageTitle = isset($title) && $title !== '' && $title !== $shopName
+        ? $title . ' · ' . $shopName
+        : ($tagline !== '' ? $shopName . ' – ' . $tagline : $shopName);
+    // A page with no description of its own is described by the tagline.
+    $description = ! empty($description) ? $description : ($tagline !== '' ? $tagline : null);
     $logo = safe_url($brand['logo_url'] ?? null);
     $initial = mb_strtoupper(mb_substr(trim($shopName) === '' ? '?' : trim($shopName), 0, 1));
     $locale = $locale ?? 'en';
