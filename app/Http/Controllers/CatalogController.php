@@ -19,6 +19,21 @@ class CatalogController extends Controller
 
     public function home(): View
     {
+        // The sections the shop arranged in Banij, in its order. An older Banij has
+        // none (or none switched on): the home page keeps its own lists below.
+        $sections = $this->catalog->home();
+
+        if ($sections !== []) {
+            return view('home', [
+                'title' => (string) $this->site->get()['name'],
+                'sections' => $sections,
+                'featured' => [],
+                'featuredIsNewest' => false,
+                'newest' => [],
+                'deals' => [],
+            ]);
+        }
+
         $featured = [];
         $newest = [];
 
@@ -39,6 +54,7 @@ class CatalogController extends Controller
 
         return view('home', [
             'title' => (string) $this->site->get()['name'],
+            'sections' => [],
             'featured' => $featured !== [] ? $featured : $newest,
             'featuredIsNewest' => $featured === [],
             'newest' => $featured !== [] ? $newest : [],
@@ -59,6 +75,9 @@ class CatalogController extends Controller
             'category' => $slug ?? request_string($request, 'category'),
             'brand' => request_string($request, 'brand'),
             'in_stock' => request_string($request, 'in_stock') === '1' ? 'true' : '',
+            // A home section's "View all" (featured products, flash deals).
+            'featured' => in_array(request_string($request, 'featured'), ['1', 'true'], true) ? 'true' : '',
+            'flash_deal' => in_array(request_string($request, 'flash_deal'), ['1', 'true'], true) ? 'true' : '',
             'attributes' => is_array($request->query('attributes')) ? $request->query('attributes') : [],
         ];
 

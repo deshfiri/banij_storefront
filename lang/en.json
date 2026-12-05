@@ -24,6 +24,7 @@
     "home.new_arrivals": "New arrivals",
     "home.featured": "Featured",
     "home.view_all": "View all",
+    "home.view_all_of": "View all: :title",
     "product.sold_out": "Sold out",
     "product.sale": "Sale",
     "product.from": "From",

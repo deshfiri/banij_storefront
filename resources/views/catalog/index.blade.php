@@ -13,6 +13,8 @@
                 'price_max' => $filters['price_max'] ?? '',
                 'brand' => $filters['brand'] ?? '',
                 'in_stock' => ($filters['in_stock'] ?? '') === 'true' ? '1' : '',
+                'featured' => ($filters['featured'] ?? '') === 'true' ? '1' : '',
+                'flash_deal' => ($filters['flash_deal'] ?? '') === 'true' ? '1' : '',
                 'category' => ($filters['category'] ?? '') !== '' ? $filters['category'] : '',
                 'attributes' => $filters['attributes'] ?? [],
             ],
@@ -146,6 +148,11 @@
                         @if ($categorySlug === null && ($filters['category'] ?? '') !== '')
                             <input type="hidden" name="category" value="{{ $filters['category'] }}">
                         @endif
+                        @foreach (['featured', 'flash_deal'] as $flag)
+                            @if (($filters[$flag] ?? '') === 'true')
+                                <input type="hidden" name="{{ $flag }}" value="1">
+                            @endif
+                        @endforeach
 
                         <div class="sh-sheet-body">
                             <section class="sh-sect">

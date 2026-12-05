@@ -24,6 +24,7 @@
     "home.new_arrivals": "নতুন পণ্য",
     "home.featured": "বিশেষ পণ্য",
     "home.view_all": "সব দেখুন",
+    "home.view_all_of": "সব দেখুন: :title",
     "product.sold_out": "স্টক শেষ",
     "product.sale": "ছাড়",
     "product.from": "শুরু",
