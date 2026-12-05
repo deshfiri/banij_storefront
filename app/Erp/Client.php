@@ -7,7 +7,6 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
-use RuntimeException;
 
 /**
  * Talks to the Banij storefront API (contract v1).
@@ -39,24 +38,31 @@ final class Client
         private readonly int $timeout = 10,
         private readonly bool $insecureTls = false,
         private readonly array $backoff = [250, 750],
+        private readonly ?string $notConnected = null,
     ) {}
 
+    /**
+     * A store that is not connected yet — a fresh install whose `.env` still
+     * has the three settings empty, or the example's — is still built, so
+     * every page can say so instead of failing: each request then answers
+     * `not_connected` ({@see ErpException}), which pages already handle.
+     */
     public static function fromConfig(): self
     {
         $base = (string) config('erp.base_url');
         $storeId = (string) config('erp.store_id');
         $token = (string) config('erp.store_token');
         $local = app()->environment('local');
+        $missing = self::missingSettings();
+        $notConnected = null;
 
-        if ($base === '' || $storeId === '' || $token === '') {
-            throw new RuntimeException('ERP_BASE_URL, STORE_ID and STORE_TOKEN must be set.');
-        }
-
-        // The ERP refuses plain HTTP rather than redirecting it, because a
-        // redirect would leak a signed request (§3.3). Only a local ERP behind
-        // a development proxy is allowed to be spoken to without TLS.
-        if (! str_starts_with($base, 'https://') && ! ($local && str_starts_with($base, 'http://'))) {
-            throw new RuntimeException('ERP_BASE_URL must be https:// (plain http is allowed only with APP_ENV=local).');
+        if ($missing !== []) {
+            $notConnected = 'ERP_BASE_URL, STORE_ID and STORE_TOKEN must be set (missing: '.implode(', ', $missing).').';
+        } elseif (! str_starts_with($base, 'https://') && ! ($local && str_starts_with($base, 'http://'))) {
+            // The ERP refuses plain HTTP rather than redirecting it, because a
+            // redirect would leak a signed request (§3.3). Only a local ERP behind
+            // a development proxy is allowed to be spoken to without TLS.
+            $notConnected = 'ERP_BASE_URL must be https:// (plain http is allowed only with APP_ENV=local).';
         }
 
         return new self(
@@ -67,7 +73,26 @@ final class Client
             (int) config('erp.timeout'),
             $local && (bool) config('erp.insecure_tls'),
             array_values((array) config('erp.backoff_ms')),
+            $notConnected,
         );
+    }
+
+    /**
+     * The settings that connect this store, by their `.env` names, that are
+     * empty or still the example's.
+     *
+     * @return list<string>
+     */
+    public static function missingSettings(): array
+    {
+        $base = (string) config('erp.base_url');
+        $storeId = (string) config('erp.store_id');
+
+        return array_values(array_filter([
+            ($base === '' || str_contains($base, 'erp.example.com')) ? 'ERP_BASE_URL' : null,
+            ($storeId === '' || str_contains($storeId, 'XXXX')) ? 'STORE_ID' : null,
+            (string) config('erp.store_token') === '' ? 'STORE_TOKEN' : null,
+        ]));
     }
 
     /**
@@ -104,6 +129,10 @@ final class Client
      */
     private function send(string $method, string $path, array $query, ?array $body, ?string $idempotencyKey): array
     {
+        if ($this->notConnected !== null) {
+            throw new ErpException(0, 'not_connected', $this->notConnected);
+        }
+
         $rawQuery = $query === [] ? '' : http_build_query($this->clean($query), '', '&', PHP_QUERY_RFC3986);
         $json = $body === null ? null : json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
