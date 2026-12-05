@@ -39,7 +39,7 @@ it('asks Banij for the page in the address and numbers the pages, with the gaps 
 it('shows no page numbers when everything fits on one page', function () {
     numberedShop(1, 1, 3);
 
-    expect($this->get('/products')->assertOk()->getContent())->not->toContain('class="sh-pager pager"')->not->toContain('Show more');
+    expect($this->get('/products')->assertOk()->getContent())->not->toContain('class="pager"')->not->toContain('Show more');
 });
 
 it('keeps "Show more" with a Banij that does not number its pages', function () {
