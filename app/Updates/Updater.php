@@ -33,6 +33,14 @@ class Updater
     /** The code in memory is no longer the code on disk: end this process. */
     private bool $leaving = false;
 
+    /**
+     * The try Banij asked for, as soon as it asks: a stop before the version is
+     * verified (a missing extension, an unreadable signature) is still about it.
+     *
+     * @var array{version: string, attempt: string}|null
+     */
+    private ?array $trying = null;
+
     /** @var Closure(): void */
     private Closure $leave;
 
@@ -137,7 +145,7 @@ class Updater
             $this->tell($state);
         }
 
-        $asked = $this->erp->get('/updates', ['version' => self::version($this->base), 'php' => PHP_VERSION]);
+        $asked = $this->erp->get('/updates', ['version' => self::version($this->base), 'php' => PHP_VERSION, 'needs' => $this->needs()]);
         $wanted = is_array($asked['data'] ?? null) ? $asked['data'] : [];
         $action = $wanted['action'] ?? null;
 
@@ -150,6 +158,8 @@ class Updater
         if ($action !== 'install') {
             return;
         }
+
+        $this->trying = ['version' => (string) ($wanted['version'] ?? ''), 'attempt' => (string) ($wanted['attempt'] ?? '1')];
 
         $manifest = Manifest::verified((string) base64_decode((string) ($wanted['manifest'] ?? ''), true), (string) ($wanted['signature'] ?? ''));
 
@@ -208,6 +218,40 @@ class Updater
     }
 
     /**
+     * What this hosting lacks for the shop to update itself, said to Banij each
+     * time it asks, so the lack shows before a version is sent: `sodium`, `zip`,
+     * `not_writable:<folder>`, or `none`.
+     */
+    private function needs(): string
+    {
+        $needs = [];
+
+        if (! function_exists('sodium_crypto_sign_verify_detached')) {
+            $needs[] = 'sodium';
+        }
+
+        if (! class_exists(ZipArchive::class)) {
+            $needs[] = 'zip';
+        }
+
+        foreach ($this->writableFolders() as $folder) {
+            if (! is_writable($this->base.$folder)) {
+                $needs[] = 'not_writable:'.($folder === '' ? '/' : $folder);
+            }
+        }
+
+        return $needs === [] ? 'none' : implode(',', array_slice($needs, 0, 10));
+    }
+
+    /**
+     * @return list<string> the folders an update writes to, from the shop's own
+     */
+    private function writableFolders(): array
+    {
+        return ['', '/storage/framework', '/bootstrap/cache', '/public', '/database', ...array_map(fn (string $folder) => '/'.$folder, Rules::FOLDERS)];
+    }
+
+    /**
      * Whether this shop can take the version by itself.
      *
      * @param  array<string, mixed>  $state
@@ -232,7 +276,7 @@ class Updater
             throw UpdateStopped::skipped('maintenance');
         }
 
-        foreach (['', '/storage/framework', '/bootstrap/cache', '/public', '/database', ...array_map(fn (string $folder) => '/'.$folder, Rules::FOLDERS)] as $folder) {
+        foreach ($this->writableFolders() as $folder) {
             if (! is_writable($this->base.$folder)) {
                 throw UpdateStopped::manual('not_writable', $folder === '' ? '/' : $folder);
             }
@@ -582,11 +626,20 @@ class Updater
         }
 
         $this->clear($this->home.'/new');
-        $now = $this->remember(['state' => $state, 'step' => 'idle', 'reason' => $reason, 'detail' => mb_substr($detail, 0, 300), 'told' => false]);
+        $facts = [...($this->trying ?? []), 'state' => $state, 'step' => 'idle', 'reason' => $reason, 'detail' => mb_substr($detail, 0, 300), 'told' => false];
+
+        // Banij hears of the stop even when it cannot be written down here (a
+        // full disk, a folder it may not write): nothing may escape run().
+        try {
+            $now = $this->remember($facts);
+        } catch (Throwable $unwritten) {
+            report($unwritten);
+            $now = [...$this->state(), ...$facts];
+        }
 
         try {
             $this->tell($now);
-        } catch (ErpException $unreachable) {
+        } catch (Throwable $unreachable) {
             report($unreachable);
         }
     }
