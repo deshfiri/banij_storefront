@@ -17,25 +17,24 @@
             <form method="post" action="{{ route('register.submit') }}" class="auth-form" data-once>
                 @csrf
 
-                {{-- The mobile number comes first: the account signs in with it and it is checked with a texted code. --}}
+                <div class="auth-field">
+                    <label class="auth-label" for="name">{{ t('checkout.name') }}</label>
+                    <input id="name" name="name" class="input{{ $errors->has('name') ? ' is-invalid' : '' }}" value="{{ old('name', $pending['name'] ?? '') }}" required autofocus maxlength="160" autocomplete="name" placeholder="{{ t('auth.name_placeholder') }}">
+                    @include('auth._error', ['field' => 'name'])
+                </div>
+
+                {{-- Then the mobile number, which the account signs in with and is checked with a texted code; the email after it, optional. --}}
                 <div class="auth-row2">
                     <div class="auth-field">
                         <label class="auth-label" for="phone">{{ t('checkout.phone') }}</label>
-                        <input id="phone" name="phone" type="tel" inputmode="numeric" class="input{{ $errors->has('phone') ? ' is-invalid' : '' }}" value="{{ old('phone', $pending['mobile'] ?? '') }}" required autofocus maxlength="17" autocomplete="tel" placeholder="01XXXXXXXXX" data-bd-phone pattern="(\+?88)?01[3-9][0-9]{8}" title="{{ t('checkout.phone_hint') }}" data-msg-phone="{{ t('checkout.error.phone') }}">
+                        <input id="phone" name="phone" type="tel" inputmode="numeric" class="input{{ $errors->has('phone') ? ' is-invalid' : '' }}" value="{{ old('phone', $pending['mobile'] ?? '') }}" required maxlength="17" autocomplete="tel" placeholder="01XXXXXXXXX" data-bd-phone pattern="(\+?88)?01[3-9][0-9]{8}" title="{{ t('checkout.phone_hint') }}" data-msg-phone="{{ t('checkout.error.phone') }}">
                         @include('auth._error', ['field' => 'phone'])
-                        <p class="acc-hint">{{ t('verify.register_hint') }}</p>
                     </div>
                     <div class="auth-field">
                         <label class="auth-label" for="email">{{ t('checkout.email') }} <span class="co-opt">{{ t('checkout.optional') }}</span></label>
                         <input id="email" name="email" type="email" class="input{{ $errors->has('email') ? ' is-invalid' : '' }}" value="{{ old('email', $pending['email'] ?? '') }}" maxlength="254" autocomplete="email" placeholder="you@example.com">
                         @include('auth._error', ['field' => 'email'])
                     </div>
-                </div>
-
-                <div class="auth-field">
-                    <label class="auth-label" for="name">{{ t('checkout.name') }}</label>
-                    <input id="name" name="name" class="input{{ $errors->has('name') ? ' is-invalid' : '' }}" value="{{ old('name', $pending['name'] ?? '') }}" required maxlength="160" autocomplete="name" placeholder="{{ t('auth.name_placeholder') }}">
-                    @include('auth._error', ['field' => 'name'])
                 </div>
 
                 <div class="auth-field">

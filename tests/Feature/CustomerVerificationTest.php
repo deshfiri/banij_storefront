@@ -113,7 +113,7 @@ it('makes no account when the code is wrong, and lets the customer try again', f
     expect(Customer::query()->count())->toBe(1);
 });
 
-it('asks for the mobile number first, with the email after it and optional', function () {
+it('asks for the name first, then the mobile number, then the email, optional', function () {
     $html = $this->get('/register')->assertOk()->getContent();
 
     $phone = strpos($html, 'name="phone"');
@@ -121,12 +121,12 @@ it('asks for the mobile number first, with the email after it and optional', fun
     $name = strpos($html, 'name="name"');
     $password = strpos($html, 'name="password"');
 
-    expect($phone)->toBeLessThan($email)->and($email)->toBeLessThan($name)->and($name)->toBeLessThan($password)
-        ->and($html)->toMatch('/<input id="phone"[^>]*required autofocus/')
-        ->and($html)->not->toMatch('/<input id="name"[^>]*autofocus/')
+    expect($name)->toBeLessThan($phone)->and($phone)->toBeLessThan($email)->and($email)->toBeLessThan($password)
+        ->and($html)->toMatch('/<input id="name"[^>]*required autofocus/')
+        ->and($html)->not->toMatch('/<input id="phone"[^>]*autofocus/')
         ->and($html)->not->toMatch('/<input id="email"[^>]*required/')
         ->and($html)->toContain(t('checkout.email').' <span class="co-opt">'.t('checkout.optional').'</span>')
-        ->and($html)->toContain(t('verify.register_hint'));
+        ->and($html)->not->toContain('We will text a code to this number');
 });
 
 it('signs up without an email', function () {

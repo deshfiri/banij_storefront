@@ -628,7 +628,6 @@
     "verify.email_done": "Your email is verified. Orders placed with it are now in your account.",
     "verify.new_number": "To change your number, enter the code we texted to the new one.",
     "verify.new_number_hint": "A new number is confirmed with a code sent to it by SMS.",
-    "verify.register_hint": "We will text a code to this number to confirm it.",
     "verify.mobile_heading": "Verify your mobile number",
     "verify.email_heading": "Verify your email",
     "verify.mobile_why": "Once your number is verified, every order you placed at this shop with it shows in your account.",
