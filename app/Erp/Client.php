@@ -273,6 +273,11 @@ final class Client
         $error = is_array($body['error'] ?? null) ? $body['error'] : [];
         $retryAfter = ctype_digit($retryAfterHeader) ? (int) $retryAfterHeader : null;
 
+        // A code asked for too soon also says in the error's details when the next may be asked for (D53).
+        if ($retryAfter === null && str_ends_with((string) ($error['code'] ?? ''), '_too_soon') && is_numeric($error['details']['retry_after'] ?? null)) {
+            $retryAfter = (int) $error['details']['retry_after'];
+        }
+
         throw new ErpException(
             $status,
             is_string($error['code'] ?? null) ? $error['code'] : 'http_'.$status,

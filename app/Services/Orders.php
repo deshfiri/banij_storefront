@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Erp\Client;
 use App\Erp\ErpException;
 use App\Models\Checkout;
+use App\Models\Customer;
 use App\Models\Order;
 
 /**
@@ -51,14 +52,72 @@ final class Orders
             'storefront_order_reference' => (string) $checkout->reference,
             'access_token' => bin2hex(random_bytes(20)),
             'customer_name' => (string) $customer['name'],
-            'customer_mobile' => self::digits((string) $customer['phone']),
-            'customer_email' => $customer['email'] ?? null,
+            'customer_mobile' => self::mobile((string) $customer['phone']),
+            'customer_email' => Customer::normaliseEmail(is_string($customer['email'] ?? null) ? $customer['email'] : null),
             'status' => (string) ($order['status'] ?? 'unknown'),
             'payment_method' => $checkout->payment_method,
             'grand_total' => (string) ($total['amount'] ?? '0'),
             'currency' => (string) ($total['currency'] ?? 'BDT'),
             'placed_at' => self::timestamp($order['placed_at'] ?? null),
             'customer_id' => isset($customer['account']) && is_numeric($customer['account']) ? (int) $customer['account'] : null,
+        ]);
+    }
+
+    /**
+     * Keep an order Banij listed as this account's (D53), so the signed-in owner
+     * can open it here. A new row gets its own fresh access token; a row that
+     * is already another account's is never handed over, and null says so —
+     * that order is not shown.
+     *
+     * @param  array<string, mixed>  $order  the ERP's order payload, as `GET /orders/{id}` reads
+     */
+    public function adopt(array $order, Customer $customer): ?Order
+    {
+        $publicId = mb_substr((string) ($order['id'] ?? ''), 0, 40);
+
+        if ($publicId === '') {
+            return null;
+        }
+
+        $total = is_array($order['totals']['grand_total'] ?? null) ? $order['totals']['grand_total'] : [];
+        $existing = Order::query()->where('public_id', $publicId)->first();
+
+        if ($existing !== null) {
+            if ($existing->customer_id !== null && (int) $existing->customer_id !== (int) $customer->id) {
+                return null;
+            }
+
+            $existing->update([
+                'status' => (string) ($order['status'] ?? $existing->status),
+                'grand_total' => isset($total['amount']) ? (string) $total['amount'] : $existing->grand_total,
+                'customer_id' => $customer->id,
+            ]);
+
+            return $existing;
+        }
+
+        $buyer = is_array($order['customer'] ?? null) ? $order['customer'] : [];
+        $reference = mb_substr((string) ($order['storefront_order_reference'] ?? ''), 0, 64);
+
+        // The storefront reference is unique here; one this shop does not hold names the Banij order instead.
+        if ($reference === '' || Order::query()->where('storefront_order_reference', $reference)->exists()) {
+            $reference = 'banij-'.$publicId;
+        }
+
+        return Order::query()->create([
+            'public_id' => $publicId,
+            'reference' => mb_substr((string) ($order['reference'] ?? $publicId), 0, 64),
+            'storefront_order_reference' => $reference,
+            'access_token' => bin2hex(random_bytes(20)),
+            'customer_name' => mb_substr((string) ($buyer['name'] ?? $customer->name), 0, 160),
+            'customer_mobile' => is_string($buyer['phone'] ?? null) ? self::mobile($buyer['phone']) : '',
+            'customer_email' => Customer::normaliseEmail(is_string($buyer['email'] ?? null) ? mb_substr($buyer['email'], 0, 254) : null),
+            'status' => (string) ($order['status'] ?? 'unknown'),
+            'payment_method' => mb_substr((string) (is_array($order['payment'] ?? null) ? ($order['payment']['method'] ?? '') : ''), 0, 20),
+            'grand_total' => (string) ($total['amount'] ?? '0'),
+            'currency' => mb_substr((string) ($total['currency'] ?? 'BDT'), 0, 3),
+            'placed_at' => self::timestamp($order['placed_at'] ?? null),
+            'customer_id' => $customer->id,
         ]);
     }
 
@@ -148,6 +207,14 @@ final class Orders
     public function noteStatus(string $publicId, string $status): void
     {
         Order::query()->where('public_id', $publicId)->update(['status' => $status, 'updated_at' => now()]);
+    }
+
+    /** A number as kept on an order: 01XXXXXXXXX, or its digits when it is not a Bangladeshi mobile. */
+    public static function mobile(string $typed): string
+    {
+        $mobile = Customer::normaliseMobile($typed);
+
+        return mb_substr($mobile !== '' ? $mobile : self::digits($typed), 0, 32);
     }
 
     public static function digits(string $mobile): string

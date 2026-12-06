@@ -5,7 +5,6 @@ use App\Models\Order;
 use App\Services\Basket;
 use App\Services\Checkouts;
 use App\Services\Orders;
-use Illuminate\Support\Facades\Password;
 use Tests\Support\FakeErp;
 
 beforeEach(function () {
@@ -27,11 +26,16 @@ it('shows the sign in and sign up pages, and a sign in link in the header', func
     expect($this->get('/')->getContent())->toContain('href="'.route('login').'"');
 });
 
-it('creates an account and signs the customer in', function () {
+it('creates an account once the texted code is right, and signs the customer in', function () {
+    $this->erp->on('POST /customers/verification-codes', fn () => [202, ['sent' => true, 'resend_after' => 60]])
+        ->on('POST /customers', fn () => [201, ['id' => '01NEWCUST', 'mobile_verified' => true, 'email_verified' => false]]);
+
     storefrontPost($this, '/register', [
         'name' => 'Karim Rahman', 'email' => 'Karim@Example.com', 'phone' => '+880 1812-345678',
         'password' => 'long-enough-1', 'password_confirmation' => 'long-enough-1',
-    ])->assertRedirect(route('account.orders'));
+    ])->assertRedirect(route('register.verify'));
+
+    storefrontPost($this, '/register/verify', ['code' => '123456'])->assertRedirect(route('account.orders'));
 
     $customer = Customer::query()->sole();
 
@@ -83,64 +87,6 @@ it('sends a signed-out visitor to sign in, and a signed-in one past it', functio
 
     $this->actingAs(storefrontCustomer());
     $this->get('/login')->assertRedirect(route('account.orders'));
-});
-
-it('has Banij email a reset link, and lets the customer set a new password', function () {
-    $sent = [];
-    $this->erp->on('POST /messages', function ($body) use (&$sent) {
-        $sent[] = $body;
-
-        return [202, ['status' => 'accepted', 'channel' => 'email']];
-    });
-    $customer = storefrontCustomer();
-
-    storefrontPost($this, '/forgot-password', ['email' => 'Nusrat@Example.com'])->assertRedirect();
-
-    expect($sent)->toHaveCount(1)
-        ->and($sent[0]['type'])->toBe('password_reset')
-        ->and($sent[0]['to'])->toBe(['email' => 'nusrat@example.com'])
-        ->and($sent[0]['url'])->toStartWith(url('/reset-password/'))->toContain('email=nusrat%40example.com')
-        ->and($sent[0]['expires_minutes'])->toBe(60);
-
-    // An unknown address gets the same answer, and nothing is sent.
-    storefrontPost($this, '/forgot-password', ['email' => 'nobody@example.com'])->assertRedirect();
-    expect(storefrontFlashes())->toContain('If an account uses that email or mobile number, a link to reset the password is on its way.')
-        ->and($sent)->toHaveCount(1);
-
-    $token = Password::broker()->createToken($customer);
-    $this->get('/reset-password/'.$token.'?email=nusrat@example.com')->assertOk();
-
-    storefrontPost($this, '/reset-password', ['token' => $token, 'email' => 'nusrat@example.com', 'password' => 'brand-new-pass', 'password_confirmation' => 'brand-new-pass'])
-        ->assertRedirect(route('login'));
-
-    storefrontPost($this, '/login', ['login' => 'nusrat@example.com', 'password' => 'brand-new-pass'])->assertRedirect(route('account.orders'));
-});
-
-it('has Banij text the reset link when the customer gives their mobile number', function () {
-    $sent = [];
-    $this->erp->on('POST /messages', function ($body) use (&$sent) {
-        $sent[] = $body;
-
-        return [202, ['status' => 'accepted', 'channel' => 'sms']];
-    });
-    $customer = storefrontCustomer();
-
-    storefrontPost($this, '/forgot-password', ['email' => '+880 1712-345678'])->assertRedirect();
-
-    expect($sent)->toHaveCount(1)
-        ->and($sent[0]['to'])->toBe(['mobile' => $customer->mobile])
-        ->and($sent[0]['url'])->toContain('/reset-password/');
-
-    storefrontPost($this, '/forgot-password', ['email' => 'not an address'])->assertSessionHasErrors('email');
-});
-
-it('answers the same when Banij cannot send the link', function () {
-    $this->erp->on('POST /messages', fn () => [409, ['error' => ['code' => 'channel_unavailable', 'message' => 'Off']]]);
-    storefrontCustomer();
-
-    storefrontPost($this, '/forgot-password', ['email' => 'nusrat@example.com'])->assertRedirect();
-
-    expect(storefrontFlashes())->toContain('If an account uses that email or mobile number, a link to reset the password is on its way.');
 });
 
 /* ---------------------------------------------------------------- orders */

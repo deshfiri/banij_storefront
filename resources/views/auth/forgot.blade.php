@@ -12,11 +12,11 @@
             <form method="post" action="{{ route('password.email') }}" class="auth-form" data-once>
                 @csrf
                 <div class="auth-field">
-                    <label class="auth-label" for="email">{{ t('auth.email_or_mobile') }}</label>
-                    <input id="email" name="email" type="text" inputmode="email" class="input{{ $errors->has('email') ? ' is-invalid' : '' }}" value="{{ old('email') }}" required autofocus autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="you@example.com / 01XXXXXXXXX">
-                    @include('auth._error', ['field' => 'email'])
+                    <label class="auth-label" for="login">{{ t('auth.mobile_or_email') }}</label>
+                    <input id="login" name="login" class="input{{ $errors->has('login') ? ' is-invalid' : '' }}" value="{{ old('login', $login ?? '') }}" required autofocus maxlength="254" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="01XXXXXXXXX / you@example.com"@if ($errors->has('login')) aria-invalid="true" aria-describedby="err-login"@endif>
+                    @include('auth._error', ['field' => 'login'])
                 </div>
-                <button type="submit" class="auth-cta">{{ t('auth.send_link') }}</button>
+                <button type="submit" class="auth-cta">{{ t('auth.send_code') }}</button>
             </form>
         </div>
 

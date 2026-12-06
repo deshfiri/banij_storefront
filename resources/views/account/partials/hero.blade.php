@@ -10,6 +10,10 @@
     foreach ($spent as $row) { $spentTotal += (float) $row->grand_total; }
     $currency = (string) ($spent->first()->currency ?? 'BDT');
     $home = $me->defaultAddress();
+    // An account whose number Banij has not checked is asked, once a visit, to verify it (D53).
+    $askToVerify = ! ($hideVerifyBanner ?? false) && $me->mobile_verified_at === null
+        && ! session(\App\Http\Controllers\VerificationController::BANNER_DISMISSED, false)
+        && \App\Services\CustomerSync::verificationOffered();
     $tabs = [
         'orders' => ['route' => 'account.orders', 'label' => t('account.orders'), 'svg' => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>'],
         'addresses' => ['route' => 'account.addresses', 'label' => t('account.addresses'), 'svg' => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>'],
@@ -47,3 +51,24 @@
         @endforeach
     </nav>
 </section>
+
+@if ($askToVerify)
+    <aside class="acc-verify" role="note" aria-labelledby="acc-verify-title">
+        <span class="acc-verify-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 12l2 2 4-4"/></svg></span>
+        <div class="acc-verify-text">
+            <p id="acc-verify-title" class="acc-verify-title">{{ t('verify.banner_title') }}</p>
+            <p class="acc-verify-sub">{{ t('verify.banner_sub', ['mobile' => num($me->mobile)]) }}</p>
+        </div>
+        <div class="acc-verify-actions">
+            <form method="post" action="{{ route('account.verify.start') }}" data-once>
+                @csrf
+                <input type="hidden" name="channel" value="mobile">
+                <button type="submit" class="ol-act ol-act-primary">{{ t('verify.banner_button') }}</button>
+            </form>
+            <form method="post" action="{{ route('account.verify.dismiss') }}">
+                @csrf
+                <button type="submit" class="acc-verify-close" aria-label="{{ t('verify.banner_dismiss') }}" title="{{ t('verify.banner_dismiss') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            </form>
+        </div>
+    </aside>
+@endif

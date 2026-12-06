@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Erp\ErpException;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
+use App\Services\CustomerSync;
 use App\Services\Orders;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +20,10 @@ use Illuminate\View\View;
  *
  * An order is the account's when it was placed while signed in, or when the
  * customer added it with its reference and the number it was placed with (the
- * same proof the order lookup asks for). Holding a mobile number grants nothing.
+ * same proof the order lookup asks for). Holding a mobile number grants nothing
+ * here: Banij lists the orders placed with a number or email only once the
+ * account has verified it with a code (D53), and the list shown comes from
+ * Banij when it can give one.
  */
 class AccountController extends Controller
 {
@@ -26,7 +31,7 @@ class AccountController extends Controller
 
     private const PER_PAGE = 10;
 
-    public function __construct(private readonly Orders $orders) {}
+    public function __construct(private readonly Orders $orders, private readonly CustomerSync $sync) {}
 
     private function customer(Request $request): Customer
     {
@@ -36,19 +41,42 @@ class AccountController extends Controller
         return $customer;
     }
 
+    /**
+     * The account's orders: as Banij lists them (with every order a verified
+     * number or email brings), each kept here so its owner can open it; or,
+     * from an older or unreachable Banij, the orders this shop holds for it.
+     */
     public function orders(Request $request): View
     {
         $customer = $this->customer($request);
         $page = max(1, (int) $request->query('page', '1'));
-        $total = $customer->orders()->count();
-        $orders = $customer->orders()->orderByDesc('placed_at')->orderByDesc('id')->forPage($page, self::PER_PAGE)->get();
+        $remote = $this->sync->orders($customer, $page);
+
+        if ($remote !== null) {
+            $orders = collect();
+
+            foreach ($remote['data'] as $payload) {
+                // An order kept here for another account is never shown or handed over.
+                $kept = $this->orders->adopt($payload, $customer);
+
+                if ($kept !== null) {
+                    $orders->push($kept);
+                }
+            }
+
+            $pages = $remote['last_page'];
+        } else {
+            $total = $customer->orders()->count();
+            $orders = $customer->orders()->orderByDesc('placed_at')->orderByDesc('id')->forPage($page, self::PER_PAGE)->get();
+            $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        }
 
         return view('account.orders', [
             'title' => t('account.orders'),
             'tab' => 'orders',
             'orders' => $orders,
             'page' => $page,
-            'pages' => max(1, (int) ceil($total / self::PER_PAGE)),
+            'pages' => $pages,
             'noindex' => true,
         ]);
     }
@@ -246,12 +274,18 @@ class AccountController extends Controller
         ]);
     }
 
+    /**
+     * Name, email and number. A new number is verified with a code before it
+     * takes the old one's place: when no code can be sent to it (an older or
+     * unreachable Banij), nothing is saved and the customer is told. A new
+     * email starts unverified, and can be verified from here.
+     */
     public function updateProfile(Request $request): RedirectResponse
     {
         $customer = $this->customer($request);
         $name = mb_substr(request_string($request, 'name'), 0, 160);
         $mobile = Customer::normaliseMobile(request_string($request, 'phone'));
-        $email = mb_strtolower(mb_substr(request_string($request, 'email'), 0, 254));
+        $email = Customer::normaliseEmail(mb_substr(request_string($request, 'email'), 0, 254));
         $errors = [];
 
         if (mb_strlen($name) < 2) {
@@ -264,16 +298,17 @@ class AccountController extends Controller
             $errors['phone'] = t('auth.error.mobile_taken');
         }
 
-        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        if ($email !== null && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             $errors['email'] = t('checkout.error.email');
-        } elseif (Customer::query()->where('email', $email)->whereKeyNot($customer->id)->exists()) {
+        } elseif ($email !== null && Customer::query()->where('email', $email)->whereKeyNot($customer->id)->exists()) {
             $errors['email'] = t('auth.error.email_taken');
         }
 
         // Changing how the account signs in needs the password.
-        $signInChanged = $mobile !== $customer->mobile || $email !== $customer->email;
+        $mobileChanged = $mobile !== $customer->mobile;
+        $emailChanged = $email !== $customer->email;
 
-        if ($errors === [] && $signInChanged && ! Hash::check((string) $request->input('current_password', ''), $customer->password)) {
+        if ($errors === [] && ($mobileChanged || $emailChanged) && ! Hash::check((string) $request->input('current_password', ''), $customer->password)) {
             $errors['current_password'] = t('auth.error.current_password');
         }
 
@@ -281,7 +316,49 @@ class AccountController extends Controller
             return back()->withErrors($errors, 'profile')->withInput($request->only('name', 'phone', 'email'));
         }
 
-        $customer->update(['name' => $name, 'mobile' => $mobile, 'email' => $email]);
+        // A new number waits for its code; the rest is saved now.
+        $wait = 60;
+
+        if ($mobileChanged) {
+            try {
+                $wait = $this->sync->sendCode('mobile', $mobile);
+            } catch (ErpException $refused) {
+                if ($refused->is('code_too_soon')) {
+                    $wait = $refused->retryAfter ?? 60;
+                } else {
+                    if (! $refused->isUnavailable() && ! in_array($refused->status, [404, 422], true)) {
+                        CustomerSync::note($refused, 'profile');
+                    }
+
+                    return back()
+                        ->withErrors(['phone' => t($refused->status === 422 ? 'verify.error.number' : 'verify.send_failed')], 'profile')
+                        ->withInput($request->only('name', 'phone', 'email'));
+                }
+            }
+        }
+
+        $changes = ['name' => $name];
+        $tell = $name !== $customer->name ? ['name' => $name] : [];
+
+        if ($emailChanged) {
+            $changes += ['email' => $email, 'email_verified_at' => null];
+            $tell['email'] = $email;
+        }
+
+        $customer->forceFill($changes)->save();
+
+        if ($tell !== []) {
+            $sync = $this->sync;
+            defer(static fn () => $sync->push($customer, $tell));
+        }
+
+        if ($mobileChanged) {
+            $request->session()->put(VerificationController::PENDING, ['channel' => 'mobile', 'to' => $mobile, 'resend_at' => now()->getTimestamp() + $wait, 'back' => 'account.settings']);
+            flash_message('info', t('verify.new_number'));
+
+            return redirect()->route('account.verify');
+        }
+
         flash_message('success', t('account.profile_saved'));
 
         return redirect()->route('account.settings');

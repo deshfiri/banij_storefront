@@ -40,6 +40,12 @@ class OrderController extends Controller
         $token = request_string($request, 't');
         $order = $this->orders->authorised($publicId, $token !== '' ? $token : null, isset($grants[$publicId]) ? (string) $grants[$publicId] : null);
 
+        // A signed-in customer opens their own account's orders without a link.
+        if ($order === null && $request->user() !== null) {
+            $owned = $this->orders->find($publicId);
+            $order = $owned !== null && $owned->customer_id !== null && (int) $owned->customer_id === (int) $request->user()->getAuthIdentifier() ? $owned : null;
+        }
+
         abort_if($order === null, 404);
 
         // A link with the token also grants it for the rest of this session.
