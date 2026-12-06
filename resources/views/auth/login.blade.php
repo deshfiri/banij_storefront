@@ -14,8 +14,8 @@
                 @csrf
 
                 <div class="auth-field">
-                    <label class="auth-label" for="login">{{ t('auth.email_or_mobile') }}</label>
-                    <input id="login" name="login" class="input{{ $errors->has('login') ? ' is-invalid' : '' }}" value="{{ old('login') }}" required autofocus autocomplete="username" placeholder="you@example.com / 01XXXXXXXXX"@if ($errors->has('login')) aria-invalid="true" aria-describedby="err-login"@endif>
+                    <label class="auth-label" for="login">{{ t('auth.mobile_or_email') }}</label>
+                    <input id="login" name="login" class="input{{ $errors->has('login') ? ' is-invalid' : '' }}" value="{{ old('login') }}" required autofocus autocomplete="username" placeholder="01XXXXXXXXX / you@example.com"@if ($errors->has('login')) aria-invalid="true" aria-describedby="err-login"@endif>
                     @include('auth._error', ['field' => 'login'])
                 </div>
 

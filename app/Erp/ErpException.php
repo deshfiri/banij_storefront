@@ -34,6 +34,12 @@ final class ErpException extends RuntimeException
     /** The ERP could not be asked, or failed on its side: nothing is known. */
     public function isUnavailable(): bool
     {
+        // "Too soon" for a code is an answer about that code, not a busy server:
+        // asking again in a moment would only be refused again.
+        if ($this->status === 429 && str_ends_with($this->errorCode, '_too_soon')) {
+            return false;
+        }
+
         return $this->status === 0 || $this->status >= 500 || $this->status === 429;
     }
 

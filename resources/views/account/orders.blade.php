@@ -28,7 +28,7 @@
                     <div class="ol-top">
                         <div class="ol-id">
                             <p class="ol-ref">{{ t('account.order_ref', ['ref' => $order->reference]) }}</p>
-                            <p class="ol-meta">{{ num(gmdate('j M Y', (int) strtotime((string) $order->placed_at))) }} · {{ t('payment.'.$order->payment_method) }}</p>
+                            <p class="ol-meta">{{ num(gmdate('j M Y', (int) strtotime((string) $order->placed_at))) }}@if ($order->payment_method !== '') · {{ t('payment.'.$order->payment_method) }}@endif</p>
                         </div>
                         <span class="status status-{{ preg_replace('/[^a-z_]/', '', $status) ?? '' }} ol-status">{{ $labelFor('status.', $status) }}</span>
                     </div>
@@ -46,10 +46,47 @@
         </ul>
 
         @if ($pages > 1)
-            <nav class="ol-pager" aria-label="{{ t('account.pages') }}">
-                @if ($page > 1)<a class="ol-act ol-act-ghost" href="{{ route('account.orders', ['page' => $page - 1]) }}" rel="prev">{{ t('account.newer') }}</a>@endif
-                <span>{{ t('account.page_of', ['n' => num((string) $page), 'total' => num((string) $pages)]) }}</span>
-                @if ($page < $pages)<a class="ol-act ol-act-ghost" href="{{ route('account.orders', ['page' => $page + 1]) }}" rel="next">{{ t('account.older') }}</a>@endif
+            @php
+                // As the catalogue numbers its pages: the first and last, the ones beside this one, a gap for the rest.
+                $shown = [1, $pages];
+                foreach (range(max(1, $page - 1), min($pages, $page + 1)) as $n) {
+                    $shown[] = $n;
+                }
+                if ($page <= 3) {
+                    $shown = array_merge($shown, range(1, min($pages, 4)));
+                }
+                if ($page >= $pages - 2) {
+                    $shown = array_merge($shown, range(max(1, $pages - 3), $pages));
+                }
+                $shown = array_values(array_unique(array_filter($shown, static fn (int $n): bool => $n >= 1 && $n <= $pages)));
+                sort($shown);
+                $pageUrl = static fn (int $n): string => route('account.orders', $n > 1 ? ['page' => $n] : []);
+                $chevron = static fn (string $points): string => '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="'.$points.'"/></svg>';
+            @endphp
+            <nav class="pager-wrap" aria-label="{{ t('account.pages') }}">
+                <div class="pager">
+                    @if ($page > 1)
+                        <a class="pager-btn pager-step" rel="prev" href="{{ $pageUrl($page - 1) }}" aria-label="{{ t('account.newer') }}">{!! $chevron('15 18 9 12 15 6') !!}</a>
+                    @else
+                        <span class="pager-btn pager-step" aria-disabled="true">{!! $chevron('15 18 9 12 15 6') !!}<span class="sr-only">{{ t('account.newer') }}</span></span>
+                    @endif
+                    @foreach ($shown as $i => $n)
+                        @if ($i > 0 && $n - $shown[$i - 1] > 1)
+                            <span class="pager-gap" aria-hidden="true">…</span>
+                        @endif
+                        @if ($n === $page)
+                            <span class="pager-btn is-on" aria-current="page" aria-label="{{ t('catalog.page_n', ['n' => num((string) $n)]) }}">{{ num((string) $n) }}</span>
+                        @else
+                            <a class="pager-btn" href="{{ $pageUrl($n) }}" aria-label="{{ t('catalog.page_n', ['n' => num((string) $n)]) }}">{{ num((string) $n) }}</a>
+                        @endif
+                    @endforeach
+                    @if ($page < $pages)
+                        <a class="pager-btn pager-step" rel="next" href="{{ $pageUrl($page + 1) }}" aria-label="{{ t('account.older') }}">{!! $chevron('9 18 15 12 9 6') !!}</a>
+                    @else
+                        <span class="pager-btn pager-step" aria-disabled="true">{!! $chevron('9 18 15 12 9 6') !!}<span class="sr-only">{{ t('account.older') }}</span></span>
+                    @endif
+                </div>
+                <p class="pager-of">{{ t('account.page_of', ['n' => num((string) $page), 'total' => num((string) $pages)]) }}</p>
             </nav>
         @endif
     @endif

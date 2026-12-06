@@ -6,3 +6,7 @@ use Illuminate\Support\Facades\Schedule;
 // ids, expired cached reads. Run `php artisan schedule:run` from cron every minute,
 // or `php artisan storefront:prune` hourly.
 Schedule::command('storefront:prune')->hourly();
+
+// Accounts without their own record in Banij yet (made while Banij was down,
+// or before 1.4.7) are registered there; safe to run again at any time.
+Schedule::command('storefront:sync-customers')->hourly();

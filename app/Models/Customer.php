@@ -2,9 +2,6 @@
 
 namespace App\Models;
 
-use App\Services\Messages;
-use Illuminate\Auth\Passwords\CanResetPassword;
-use Illuminate\Contracts\Auth\CanResetPassword as CanResetPasswordContract;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -17,13 +14,15 @@ use Illuminate\Support\Facades\DB;
  * @property int $id
  * @property string $name
  * @property string $mobile 01XXXXXXXXX
- * @property string|null $email
+ * @property string|null $email lowercased; an account may have none
  * @property string $password
+ * @property string|null $banij_customer_id the account's own record in Banij, once it has one
+ * @property Carbon|null $mobile_verified_at when Banij checked the number with an SMS code
+ * @property Carbon|null $email_verified_at when Banij checked the email with an emailed code
  * @property Carbon|null $created_at
  */
-class Customer extends Authenticatable implements CanResetPasswordContract
+class Customer extends Authenticatable
 {
-    use CanResetPassword;
     use Notifiable;
 
     protected $fillable = ['name', 'mobile', 'email', 'password'];
@@ -32,7 +31,13 @@ class Customer extends Authenticatable implements CanResetPasswordContract
 
     protected function casts(): array
     {
-        return ['password' => 'hashed'];
+        return ['password' => 'hashed', 'mobile_verified_at' => 'datetime', 'email_verified_at' => 'datetime'];
+    }
+
+    /** What Banij knows this account by, and every order placed while signed in to it carries. */
+    public function storefrontReference(): string
+    {
+        return 'sf-customer-'.$this->getKey();
     }
 
     /** @return HasMany<Order, $this> */
@@ -72,10 +77,12 @@ class Customer extends Authenticatable implements CanResetPasswordContract
             ->delete();
     }
 
-    /** A reset link goes out through Banij, to the customer's email. */
-    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    /** An email as kept everywhere: trimmed and lowercased, or null when there is none. */
+    public static function normaliseEmail(?string $typed): ?string
     {
-        app(Messages::class)->passwordReset($this, $token, 'email');
+        $email = mb_strtolower(trim((string) $typed));
+
+        return $email === '' ? null : $email;
     }
 
     /**

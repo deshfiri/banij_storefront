@@ -1181,6 +1181,34 @@ a.ct-card:hover{border-color:var(--red-m);transform:translateY(-2px);box-shadow:
 }
 @media(max-width:380px){.acc-name{font-size:16px}.acc-stat-v{font-size:18px}}
 
+/* account: verify the number or email with a code (D53) */
+.acc-verify{display:flex;align-items:center;gap:13px;padding:14px 16px;margin:-4px 0 18px;background:var(--org-l);border:1px solid #fde68a;border-left:3px solid var(--org);border-radius:14px}
+.acc-verify-ico{display:inline-flex;flex-shrink:0;color:#b45309}
+.acc-verify-text{flex:1;min-width:0}
+.acc-verify-title{font-size:13.5px;font-weight:600;color:#92400e;line-height:1.35}
+.acc-verify-sub{font-size:12.5px;color:#92400e;opacity:.9;margin-top:2px;line-height:1.45}
+.acc-verify-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.acc-verify-close{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border:none;background:transparent;border-radius:9px;color:#b45309;cursor:pointer}
+.acc-verify-close:hover{background:rgba(217,119,6,.12)}
+.acc-badge{display:inline-flex;align-items:center;margin-left:6px;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:600;letter-spacing:.2px;vertical-align:middle;background:var(--org-l);color:#92400e;border:1px solid #fde68a}
+.acc-badge-ok{background:var(--grn-l);color:#047857;border-color:#a7f3d0}
+.acc-verify-list{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+.acc-verify-list .acc-hint{flex-basis:100%;margin-top:0}
+.vc-card{max-width:520px;margin:0 auto}
+.vc-lead{font-size:13.5px;color:var(--g1);line-height:1.55}
+.vc-to{color:var(--dk);font-weight:600;overflow-wrap:anywhere}
+.vc-why{margin:4px 0 16px}
+.vc-code{font-size:22px;letter-spacing:10px;text-align:center;font-variant-numeric:tabular-nums}
+.vc-code::placeholder{letter-spacing:10px}
+.vc-resend{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin-top:14px;font-size:13px;color:var(--g1)}
+.vc-resend-btn{border:none;background:none;padding:0;cursor:pointer;font-family:inherit}
+.vc-resend-btn:disabled{color:var(--g2);cursor:default;text-decoration:none}
+@media(max-width:560px){
+  .acc-verify{flex-wrap:wrap;margin-top:-6px}
+  .acc-verify-text{flex-basis:calc(100% - 40px)}
+  .acc-verify-actions{width:100%;justify-content:space-between}
+}
+
 /* ==========================================================================
    CART SIDEBAR, CART PAGE, CHECKOUT — the DFCOMMERCE versions
    ========================================================================== */

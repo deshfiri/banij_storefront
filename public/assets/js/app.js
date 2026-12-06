@@ -519,6 +519,28 @@
         return own;
     };
 
+    // "Send a new code" waits out the seconds Banij asked for (the server refuses earlier anyway).
+    document.querySelectorAll('button[data-wait]').forEach(function (button) {
+        var left = parseInt(button.getAttribute('data-wait'), 10) || 0;
+        var digits = button.getAttribute('data-digits') || '0123456789';
+        var local = function (n) {
+            return String(n).replace(/[0-9]/g, function (d) { return digits.charAt(+d) || d; });
+        };
+        var show = function () {
+            if (left <= 0) {
+                button.disabled = false;
+                button.textContent = button.getAttribute('data-ready-text') || button.textContent;
+                return;
+            }
+            button.disabled = true;
+            button.textContent = (button.getAttribute('data-wait-text') || '').replace(':s', local(left));
+            left--;
+            window.setTimeout(show, 1000);
+        };
+
+        show();
+    });
+
     document.querySelectorAll('form[data-once]').forEach(function (form) {
         var labels = new WeakMap();
 

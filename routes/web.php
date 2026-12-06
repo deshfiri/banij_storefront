@@ -9,6 +9,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\SystemController;
 use App\Http\Controllers\TrackingController;
+use App\Http\Controllers\VerificationController;
 use App\Http\Middleware\CaptureAttribution;
 use App\Http\Middleware\LoadStorefront;
 use Illuminate\Support\Facades\Route;
@@ -63,10 +64,18 @@ Route::middleware([LoadStorefront::class, CaptureAttribution::class])->group(fun
         Route::post('/login', [AuthController::class, 'login'])->name('login.submit')->middleware('throttle:10,1');
         Route::get('/register', [AuthController::class, 'registerForm'])->name('register');
         Route::post('/register', [AuthController::class, 'register'])->name('register.submit')->middleware('throttle:10,1');
+        // Signing up checks the mobile number with a code Banij texts (D53).
+        Route::get('/register/verify', [AuthController::class, 'verifyForm'])->name('register.verify');
+        Route::post('/register/verify', [AuthController::class, 'verify'])->name('register.verify.submit')->middleware('throttle:10,1');
+        Route::post('/register/verify/resend', [AuthController::class, 'resend'])->name('register.verify.resend')->middleware('throttle:5,10');
+        // A forgotten password is reset with a code texted to the account's number (D53).
         Route::get('/forgot-password', [AuthController::class, 'forgotForm'])->name('password.request');
-        Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->name('password.email')->middleware('throttle:5,1');
-        Route::get('/reset-password/{token}', [AuthController::class, 'resetForm'])->name('password.reset');
+        Route::post('/forgot-password', [AuthController::class, 'sendResetCode'])->name('password.email')->middleware('throttle:5,1');
+        Route::get('/reset-password', [AuthController::class, 'resetForm'])->name('password.reset');
         Route::post('/reset-password', [AuthController::class, 'reset'])->name('password.update')->middleware('throttle:10,1');
+        Route::post('/reset-password/resend', [AuthController::class, 'resendResetCode'])->name('password.resend')->middleware('throttle:5,10');
+        // A reset link sent before codes replaced links resets nothing now.
+        Route::get('/reset-password/{token}', [AuthController::class, 'oldResetLink'])->name('password.reset.link');
     });
 
     // A signed-in customer's own pages.
@@ -90,6 +99,13 @@ Route::middleware([LoadStorefront::class, CaptureAttribution::class])->group(fun
         Route::get('/account/settings', [AccountController::class, 'settings'])->name('account.settings');
         Route::post('/account/settings/profile', [AccountController::class, 'updateProfile'])->name('account.profile.update');
         Route::post('/account/settings/password', [AccountController::class, 'updatePassword'])->name('account.password.update');
+
+        // Verifying the account's number or email with a code (D53).
+        Route::post('/account/verify/start', [VerificationController::class, 'start'])->name('account.verify.start')->middleware('throttle:5,10');
+        Route::get('/account/verify', [VerificationController::class, 'form'])->name('account.verify');
+        Route::post('/account/verify', [VerificationController::class, 'submit'])->name('account.verify.submit')->middleware('throttle:10,1');
+        Route::post('/account/verify/resend', [VerificationController::class, 'resend'])->name('account.verify.resend')->middleware('throttle:5,10');
+        Route::post('/account/verify/dismiss', [VerificationController::class, 'dismiss'])->name('account.verify.dismiss');
     });
 
     Route::get('/api/districts', [SystemController::class, 'districts'])->name('districts');
