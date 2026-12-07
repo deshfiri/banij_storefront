@@ -1,6 +1,6 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
-
+    RewriteRule ^banij/update$ - [E=noabort:1,E=noconntimeout:1]
     # Redirect all requests internally to public folder
     RewriteCond %{REQUEST_URI} !^/public/
     RewriteRule ^(.*)$ public/$1 [L]
