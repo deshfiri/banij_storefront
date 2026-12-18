@@ -13,6 +13,9 @@ class WebhookController extends Controller
      */
     public function __invoke(Request $request, Webhooks $webhooks): JsonResponse
     {
+        // A delivery Banij gave up waiting for is still recorded, not cut off half-way.
+        ignore_user_abort(true);
+
         $result = $webhooks->receive(
             $request->getContent(),
             // Banij's names first; the earlier X-Feriwala-* from a Banij server not updated yet.

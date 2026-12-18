@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\ApiCache;
 use App\Services\Basket;
 use App\Services\Checkouts;
+use App\Services\Orders;
 use App\Services\Webhooks;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 #[Description('Remove expired sessions and cached reads, abandoned baskets and unplaced checkouts, and old webhook delivery ids')]
 class PruneStorefront extends Command
 {
-    public function handle(ApiCache $cache): int
+    public function handle(ApiCache $cache, Orders $orders): int
     {
         $removed = [
             'sessions' => DB::table('sessions')->where('last_activity', '<', time() - (int) config('session.lifetime') * 60)->delete(),
@@ -24,6 +25,9 @@ class PruneStorefront extends Command
             'checkouts' => Checkouts::prune(14),
             'webhook deliveries' => Webhooks::prune(14),
         ];
+
+        // A shop whose cron runs only this, hourly, still catches up the orders webhooks marked.
+        $removed['orders still due'] = $orders->refreshDue()['left'];
 
         foreach ($removed as $what => $count) {
             $this->line(str_pad($what, 20).$count);

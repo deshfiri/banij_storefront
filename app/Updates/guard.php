@@ -57,6 +57,16 @@ if (str_ends_with($banijGuardPath, '/banij/update') && ($_SERVER['REQUEST_METHOD
     return;
 }
 
+// Banij's webhooks get an answer Banij reads as "try again shortly", not a page.
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && preg_match('~/(webhooks?/banij-api|webhooks/feriwala)$~', $banijGuardPath) === 1) {
+    http_response_code(503);
+    header('Retry-After: 60');
+    header('Cache-Control: no-store');
+    header('Content-Type: application/json');
+    echo '{"error":"updating"}';
+    exit;
+}
+
 http_response_code(503);
 header('Retry-After: 60');
 header('Cache-Control: no-store');

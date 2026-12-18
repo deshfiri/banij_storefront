@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $currency
  * @property string $placed_at
  * @property int|null $customer_id the account it was placed from, or added to
+ * @property string|null $erp_updated_at when Banij last changed what is kept here (UTC)
+ * @property string|null $refresh_due_at set when a webhook said it changed without saying how
  */
 class Order extends Model
 {
@@ -29,7 +31,7 @@ class Order extends Model
 
     protected $fillable = [
         'public_id', 'reference', 'storefront_order_reference', 'access_token', 'customer_name', 'customer_mobile',
-        'customer_email', 'status', 'payment_method', 'grand_total', 'currency', 'placed_at', 'customer_id',
+        'customer_email', 'status', 'payment_method', 'grand_total', 'currency', 'placed_at', 'customer_id', 'erp_updated_at',
     ];
 
     /** @return BelongsTo<Customer, $this> */

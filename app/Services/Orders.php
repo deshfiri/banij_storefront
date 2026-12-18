@@ -39,8 +39,8 @@ final class Orders
 
         if ($existing !== null) {
             $existing->update([
-                'status' => (string) ($order['status'] ?? 'unknown'),
                 'grand_total' => (string) ($total['amount'] ?? '0'),
+                ...self::newerStatus($existing, $order, 'unknown'),
             ]);
 
             return $existing;
@@ -60,6 +60,7 @@ final class Orders
             'currency' => (string) ($total['currency'] ?? 'BDT'),
             'placed_at' => self::timestamp($order['placed_at'] ?? null),
             'customer_id' => isset($customer['account']) && is_numeric($customer['account']) ? (int) $customer['account'] : null,
+            'erp_updated_at' => self::utc(is_string($order['updated_at'] ?? null) ? $order['updated_at'] : null),
         ]);
     }
 
@@ -88,9 +89,9 @@ final class Orders
             }
 
             $existing->update([
-                'status' => (string) ($order['status'] ?? $existing->status),
                 'grand_total' => isset($total['amount']) ? (string) $total['amount'] : $existing->grand_total,
                 'customer_id' => $customer->id,
+                ...self::newerStatus($existing, $order, $existing->status),
             ]);
 
             return $existing;
@@ -118,6 +119,7 @@ final class Orders
             'currency' => mb_substr((string) ($total['currency'] ?? 'BDT'), 0, 3),
             'placed_at' => self::timestamp($order['placed_at'] ?? null),
             'customer_id' => $customer->id,
+            'erp_updated_at' => self::utc(is_string($order['updated_at'] ?? null) ? $order['updated_at'] : null),
         ]);
     }
 
@@ -182,6 +184,8 @@ final class Orders
      */
     public function fetch(string $publicId): ?array
     {
+        $askedAt = now()->utc()->toDateTimeString();
+
         try {
             $response = $this->erp->get('/orders/'.rawurlencode($publicId));
         } catch (ErpException $exception) {
@@ -195,18 +199,137 @@ final class Orders
         $order = is_array($response['data'] ?? null) ? $response['data'] : $response;
 
         if (isset($order['status']) && is_string($order['status'])) {
-            $this->noteStatus($publicId, $order['status']);
+            $this->noteRead($publicId, $order['status'], is_string($order['updated_at'] ?? null) ? $order['updated_at'] : null, $askedAt);
         }
+
+        // The mark a webhook left is cleared, unless another arrived while Banij was asked
+        // (the same second counts as "while": one extra read costs less than a missed change).
+        Order::query()->where('public_id', $publicId)->where('refresh_due_at', '<', $askedAt)->update(['refresh_due_at' => null]);
 
         return $order;
     }
 
     /**
-     * An ERP status change arrived by webhook: the local copy follows.
+     * An ERP status change this shop made itself (a cancellation): the local copy follows.
      */
     public function noteStatus(string $publicId, string $status): void
     {
-        Order::query()->where('public_id', $publicId)->update(['status' => $status, 'updated_at' => now()]);
+        // Read again shortly, so Banij's own time for the move is kept and a late webhook cannot undo it.
+        Order::query()->where('public_id', $publicId)->update(['status' => $status, 'updated_at' => now(), 'refresh_due_at' => now()->utc()->toDateTimeString()]);
+    }
+
+    /**
+     * An order's move as a webhook carried it. Kept when it is newer than what
+     * is held, so deliveries arriving out of order cannot set an order back.
+     *
+     * @return bool true when the copy here is now at least that new; false when
+     *              it cannot be told (no time, or the same second), and the order should be read again
+     */
+    public function follow(string $publicId, string $status, ?string $changedAt): bool
+    {
+        $at = self::utc($changedAt);
+
+        if ($at === null) {
+            return false;
+        }
+
+        $kept = Order::query()
+            ->where('public_id', $publicId)
+            ->where(fn ($query) => $query->whereNull('erp_updated_at')->orWhere('erp_updated_at', '<', $at))
+            ->update(['status' => mb_substr($status, 0, 64), 'erp_updated_at' => $at, 'updated_at' => now()]);
+
+        if ($kept > 0) {
+            return true;
+        }
+
+        // Not kept: already newer here (nothing to do), the same second (read again), or not an order of this shop.
+        $held = Order::query()->where('public_id', $publicId)->value('erp_updated_at');
+
+        return $held === null || (string) $held > $at;
+    }
+
+    /** A webhook said the order changed without saying how: it is read from Banij shortly. */
+    public function markForRefresh(string $publicId): void
+    {
+        Order::query()->where('public_id', $publicId)->update(['refresh_due_at' => now()->utc()->toDateTimeString()]);
+    }
+
+    /**
+     * Read again the orders webhooks marked, a few at a time. Stops at the
+     * first sign Banij cannot be reached, and tries again on the next run; an
+     * order still unread after a day is left to its own page, which always
+     * reads Banij.
+     *
+     * @return array{refreshed: int, left: int}
+     */
+    public function refreshDue(int $limit = 25): array
+    {
+        Order::query()
+            ->whereNotNull('refresh_due_at')
+            ->where('refresh_due_at', '<', now()->utc()->subDay()->toDateTimeString())
+            ->update(['refresh_due_at' => null]);
+
+        $due = Order::query()->whereNotNull('refresh_due_at')->orderBy('refresh_due_at')->limit($limit)->pluck('public_id');
+        $refreshed = 0;
+
+        foreach ($due as $publicId) {
+            try {
+                if ($this->fetch((string) $publicId) === null) {
+                    // Banij does not know it: nothing more to read.
+                    Order::query()->where('public_id', $publicId)->update(['refresh_due_at' => null]);
+                }
+
+                $refreshed++;
+            } catch (ErpException $exception) {
+                if ($exception->isUnavailable() || $exception->status === 0) {
+                    break;
+                }
+            }
+        }
+
+        return ['refreshed' => $refreshed, 'left' => Order::query()->whereNotNull('refresh_due_at')->count()];
+    }
+
+    /**
+     * What Banij answered when asked about an order: kept unless something newer is held.
+     */
+    private function noteRead(string $publicId, string $status, ?string $updatedAt, string $askedAt): void
+    {
+        $at = self::utc($updatedAt) ?? $askedAt;
+
+        Order::query()
+            ->where('public_id', $publicId)
+            ->where(fn ($query) => $query->whereNull('erp_updated_at')->orWhere('erp_updated_at', '<=', $at))
+            ->update(['status' => mb_substr($status, 0, 64), 'erp_updated_at' => $at, 'updated_at' => now()]);
+    }
+
+    /**
+     * The status (and its time) Banij's answer gives an order already kept,
+     * or nothing when what is kept is newer.
+     *
+     * @param  array<string, mixed>  $order
+     * @return array{status?: string, erp_updated_at?: string}
+     */
+    private static function newerStatus(Order $existing, array $order, string $fallback): array
+    {
+        $at = self::utc(is_string($order['updated_at'] ?? null) ? $order['updated_at'] : null);
+        $held = $existing->erp_updated_at === null ? null : (string) $existing->erp_updated_at;
+
+        if ($at !== null && $held !== null && $at < $held) {
+            return [];
+        }
+
+        return array_filter([
+            'status' => mb_substr((string) ($order['status'] ?? $fallback), 0, 64),
+            'erp_updated_at' => $at,
+        ], fn ($value) => $value !== null);
+    }
+
+    private static function utc(?string $value): ?string
+    {
+        $time = is_string($value) && $value !== '' ? strtotime($value) : false;
+
+        return $time === false ? null : gmdate('Y-m-d H:i:s', $time);
     }
 
     /** A number as kept on an order: 01XXXXXXXXX, or its digits when it is not a Bangladeshi mobile. */
