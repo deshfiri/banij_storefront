@@ -106,10 +106,30 @@ it('answers a payment webhook at once and reads the order from Banij afterwards,
     expect($this->order->fresh())->status->toBe('payment_pending')->refresh_due_at->not->toBeNull()
         ->and($this->erp->calls('GET', '/orders/01ORDER'))->toBe([]);
 
+    $this->travel(1)->minute();
     $this->artisan('storefront:refresh-orders')->assertSuccessful();
 
     expect($this->order->fresh())->status->toBe('paid')->refresh_due_at->toBeNull()
         ->and($this->erp->calls('GET', '/orders/01ORDER'))->toHaveCount(1);
+});
+
+it('never lets an older answer from Banij undo a newer webhook, and clears the mark whatever Banij answered', function () {
+    onlinePaymentWebhook($this, ['event' => 'order.status_changed', 'data' => ['order' => ['id' => '01ORDER', 'status' => 'paid', 'updated_at' => gmdate('c')]]], '01HOOKOLDER01')->assertOk();
+    onlinePaymentWebhook($this, ['event' => 'payment.confirmed', 'data' => ['order_id' => '01ORDER', 'order' => ['id' => '01ORDER']]], '01HOOKOLDER02')->assertOk();
+
+    $this->erp->on('GET /orders/01ORDER', fn () => [200, FakeErp::orderBody(['status' => 'payment_pending', 'updated_at' => gmdate('c', time() - 120)])]);
+    $this->travel(2)->seconds();
+    $this->artisan('storefront:refresh-orders')->assertSuccessful();
+
+    expect($this->order->fresh())->status->toBe('paid')->refresh_due_at->toBeNull();
+
+    // An answer without a status still clears the mark: it is not asked for again every minute.
+    onlinePaymentWebhook($this, ['event' => 'payment.confirmed', 'data' => ['order_id' => '01ORDER', 'order' => ['id' => '01ORDER']]], '01HOOKOLDER03')->assertOk();
+    $this->erp->on('GET /orders/01ORDER', fn () => [200, ['id' => '01ORDER']]);
+    $this->travel(2)->seconds();
+    $this->artisan('storefront:refresh-orders')->assertSuccessful();
+
+    expect($this->order->fresh()->refresh_due_at)->toBeNull();
 });
 
 it('answers webhooks even while Banij cannot be reached, and catches up once it can', function () {
@@ -122,6 +142,7 @@ it('answers webhooks even while Banij cannot be reached, and catches up once it 
     expect($this->order->fresh()->refresh_due_at)->not->toBeNull();
 
     $this->erp->on('GET /orders/01ORDER', fn () => [200, FakeErp::orderBody(['status' => 'paid', 'payment' => ['method' => 'online', 'status' => 'paid', 'state' => 'paid']])]);
+    $this->travel(1)->minute();
     $this->artisan('storefront:refresh-orders')->assertSuccessful();
 
     expect($this->order->fresh())->status->toBe('paid')->refresh_due_at->toBeNull();

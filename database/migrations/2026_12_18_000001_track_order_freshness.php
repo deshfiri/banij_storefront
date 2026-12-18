@@ -16,11 +16,11 @@ return new class extends Migration
     {
         Schema::table('orders', function (Blueprint $table): void {
             if (! Schema::hasColumn('orders', 'erp_updated_at')) {
-                $table->timestamp('erp_updated_at')->nullable();
+                $table->dateTime('erp_updated_at')->nullable();
             }
 
             if (! Schema::hasColumn('orders', 'refresh_due_at')) {
-                $table->timestamp('refresh_due_at')->nullable()->index();
+                $table->dateTime('refresh_due_at')->nullable()->index();
             }
         });
     }

@@ -39,9 +39,8 @@ final class Orders
 
         if ($existing !== null) {
             $existing->update([
-                'status' => (string) ($order['status'] ?? 'unknown'),
                 'grand_total' => (string) ($total['amount'] ?? '0'),
-                'erp_updated_at' => self::utc(is_string($order['updated_at'] ?? null) ? $order['updated_at'] : null) ?? $existing->erp_updated_at,
+                ...self::newerStatus($existing, $order, 'unknown'),
             ]);
 
             return $existing;
@@ -90,10 +89,9 @@ final class Orders
             }
 
             $existing->update([
-                'status' => (string) ($order['status'] ?? $existing->status),
                 'grand_total' => isset($total['amount']) ? (string) $total['amount'] : $existing->grand_total,
                 'customer_id' => $customer->id,
-                'erp_updated_at' => self::utc(is_string($order['updated_at'] ?? null) ? $order['updated_at'] : null) ?? $existing->erp_updated_at,
+                ...self::newerStatus($existing, $order, $existing->status),
             ]);
 
             return $existing;
@@ -204,6 +202,10 @@ final class Orders
             $this->noteRead($publicId, $order['status'], is_string($order['updated_at'] ?? null) ? $order['updated_at'] : null, $askedAt);
         }
 
+        // The mark a webhook left is cleared, unless another arrived while Banij was asked
+        // (the same second counts as "while": one extra read costs less than a missed change).
+        Order::query()->where('public_id', $publicId)->where('refresh_due_at', '<', $askedAt)->update(['refresh_due_at' => null]);
+
         return $order;
     }
 
@@ -212,7 +214,8 @@ final class Orders
      */
     public function noteStatus(string $publicId, string $status): void
     {
-        Order::query()->where('public_id', $publicId)->update(['status' => $status, 'updated_at' => now()]);
+        // Read again shortly, so Banij's own time for the move is kept and a late webhook cannot undo it.
+        Order::query()->where('public_id', $publicId)->update(['status' => $status, 'updated_at' => now(), 'refresh_due_at' => now()->utc()->toDateTimeString()]);
     }
 
     /**
@@ -288,8 +291,7 @@ final class Orders
     }
 
     /**
-     * What Banij answered when asked about an order: kept, and the mark a
-     * webhook left is cleared unless another arrived while Banij was asked.
+     * What Banij answered when asked about an order: kept unless something newer is held.
      */
     private function noteRead(string $publicId, string $status, ?string $updatedAt, string $askedAt): void
     {
@@ -299,7 +301,28 @@ final class Orders
             ->where('public_id', $publicId)
             ->where(fn ($query) => $query->whereNull('erp_updated_at')->orWhere('erp_updated_at', '<=', $at))
             ->update(['status' => mb_substr($status, 0, 64), 'erp_updated_at' => $at, 'updated_at' => now()]);
-        Order::query()->where('public_id', $publicId)->where('refresh_due_at', '<=', $askedAt)->update(['refresh_due_at' => null]);
+    }
+
+    /**
+     * The status (and its time) Banij's answer gives an order already kept,
+     * or nothing when what is kept is newer.
+     *
+     * @param  array<string, mixed>  $order
+     * @return array{status?: string, erp_updated_at?: string}
+     */
+    private static function newerStatus(Order $existing, array $order, string $fallback): array
+    {
+        $at = self::utc(is_string($order['updated_at'] ?? null) ? $order['updated_at'] : null);
+        $held = $existing->erp_updated_at === null ? null : (string) $existing->erp_updated_at;
+
+        if ($at !== null && $held !== null && $at < $held) {
+            return [];
+        }
+
+        return array_filter([
+            'status' => mb_substr((string) ($order['status'] ?? $fallback), 0, 64),
+            'erp_updated_at' => $at,
+        ], fn ($value) => $value !== null);
     }
 
     private static function utc(?string $value): ?string
