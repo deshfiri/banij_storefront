@@ -214,7 +214,9 @@ it('installs a genuine version, keeps what is the shop\'s own, and tells Banij',
         ->and($this->shop->state()['step'])->toBe('swapped')
         ->and($this->shop->visit('/'))->toContain('Back in a moment')->toContain('দোকানটি আপডেট হচ্ছে')
         ->and($this->shop->visit('/banij/update'))->toContain('Back in a moment')
-        ->and($this->shop->visit('/banij/update', 'POST'))->toBeNull();
+        ->and($this->shop->visit('/banij/update', 'POST'))->toBeNull()
+        // Banij's webhooks are told to try again shortly, in words Banij reads.
+        ->and($this->shop->visit('/webhooks/banij-api', 'POST'))->toBe('{"error":"updating"}');
 
     $this->shop->run();
 

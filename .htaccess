@@ -1,6 +1,11 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteRule ^banij/update$ - [E=noabort:1,E=noconntimeout:1]
+    RewriteRule ^webhooks?/ - [E=noabort:1]
+    # Certificate renewals (AutoSSL, Let's Encrypt) check files under .well-known
+    # in this folder: they are served from here, so the certificate keeps renewing.
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^\.well-known/ - [L]
     # Redirect all requests internally to public folder
     RewriteCond %{REQUEST_URI} !^/public/
     RewriteRule ^(.*)$ public/$1 [L]

@@ -2,33 +2,40 @@
 
 namespace App\Services;
 
-use App\Erp\ErpException;
-use App\Models\Order;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Receiving the ERP's webhooks (contract §7).
  *
  * A webhook is a hint that something changed, not a source of truth (§7.5): all
- * it does here is drop what is cached about it, so the next read goes to the ERP.
- * That is why a lost, late or duplicated delivery costs freshness and never
- * correctness.
+ * it does here is drop what is cached about it, or note an order's newer
+ * status, so the next read is fresh. That is why a lost, late or duplicated
+ * delivery costs freshness and never correctness.
  *
- * Verified in constant time against the current secret and, during a rotation,
- * the previous one; rejected when older than five minutes; deduplicated on the
+ * **Answering never waits on Banij.** Since 1.5.0 nothing here asks Banij
+ * anything back while Banij waits for the answer: an order's move carries its
+ * status and time, and anything less marks the order to be read again by the
+ * scheduled `storefront:refresh-orders`. A shop whose hosting is slow to reach
+ * Banij therefore still answers every delivery at once.
+ *
+ * Verified in constant time against every secret in use (WebhookSecrets),
+ * which this shop learns from Banij itself when a delivery does not verify;
+ * rejected when older than five minutes, with the reason; deduplicated on the
  * delivery id.
  */
 final class Webhooks
 {
-    public function __construct(private readonly ApiCache $cache, private readonly Orders $orders) {}
+    public function __construct(private readonly ApiCache $cache, private readonly Orders $orders, private readonly WebhookSecrets $secrets) {}
 
     /**
      * @return array{status: int, body: array<string, mixed>}
      */
     public function receive(string $rawBody, ?string $signature, ?string $timestamp, ?string $deliveryId, ?string $event): array
     {
-        if (! $this->verify($rawBody, $signature, $timestamp)) {
-            return ['status' => 401, 'body' => ['error' => 'invalid_signature']];
+        $refused = $this->refusal($rawBody, $signature, $timestamp);
+
+        if ($refused !== null) {
+            return ['status' => 401, 'body' => ['error' => 'invalid_signature', 'reason' => $refused]];
         }
 
         $payload = json_decode($rawBody, true);
@@ -48,58 +55,81 @@ final class Webhooks
         $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
 
         /*
-         * A repeat is acknowledged and not processed again — and a delivery
+         * A repeat is acknowledged and not processed again, and a delivery
          * counts as received only once it has been applied: the two are one
-         * transaction, so a delivery that could not be applied is answered
-         * 503 and Banij's retry is processed, not dropped as a duplicate.
+         * transaction, so a delivery that could not be recorded fails and
+         * Banij's retry is processed, not dropped as a duplicate.
          */
-        try {
-            $outcome = DB::transaction(function () use ($deliveryId, $event, $payload, $data): string {
-                $fresh = DB::table('webhook_deliveries')->insertOrIgnore([
-                    'delivery_id' => $deliveryId,
-                    'event' => substr($event, 0, 64),
-                    'occurred_at' => self::time($payload['occurred_at'] ?? null),
-                    'received_at' => now()->utc()->toDateTimeString(),
-                ]);
+        $outcome = DB::transaction(function () use ($deliveryId, $event, $payload, $data): string {
+            $fresh = DB::table('webhook_deliveries')->insertOrIgnore([
+                'delivery_id' => $deliveryId,
+                'event' => substr($event, 0, 64),
+                'occurred_at' => self::time($payload['occurred_at'] ?? null),
+                'received_at' => now()->utc()->toDateTimeString(),
+            ]);
 
-                if ($fresh === 0) {
-                    return 'duplicate';
-                }
+            if ($fresh === 0) {
+                return 'duplicate';
+            }
 
-                $this->apply($event, $data);
+            $this->apply($event, $data);
 
-                return 'ok';
-            });
-        } catch (ErpException) {
-            return ['status' => 503, 'body' => ['error' => 'try_again']];
-        }
+            return 'ok';
+        });
 
         return ['status' => 200, 'body' => ['status' => $outcome]];
     }
 
     public function verify(string $rawBody, ?string $signature, ?string $timestamp): bool
     {
+        return $this->refusal($rawBody, $signature, $timestamp) === null;
+    }
+
+    /**
+     * Why a delivery is refused, or null when it is genuine: `missing_signature`,
+     * `stale_timestamp`, `no_secret` (none is known here, and Banij could not
+     * say one), or `signature_mismatch`. Banij shows the reason to its staff.
+     */
+    public function refusal(string $rawBody, ?string $signature, ?string $timestamp): ?string
+    {
         if ($signature === null || $timestamp === null || ! ctype_digit($timestamp)) {
-            return false;
+            return 'missing_signature';
         }
 
         if (abs(time() - (int) $timestamp) > (int) config('storefront.webhook_tolerance_seconds')) {
-            return false;
+            return 'stale_timestamp';
         }
 
-        $given = str_starts_with($signature, 'sha256=') ? substr($signature, 7) : $signature;
-        $secrets = array_values(array_filter([config('storefront.webhook_secret'), config('storefront.webhook_secret_previous')]));
+        $given = strtolower(str_starts_with($signature, 'sha256=') ? substr($signature, 7) : $signature);
+        $signed = $timestamp.'.'.$rawBody;
+        $known = $this->secrets->current();
 
-        if ($secrets === []) {
-            return false;
+        if (self::signedWithAny($signed, $given, $known)) {
+            return null;
         }
 
+        // Banij may have rotated, or this shop never held the right one: ask it.
+        $learned = $this->secrets->learn();
+
+        if ($learned !== [] && self::signedWithAny($signed, $given, $learned)) {
+            return null;
+        }
+
+        return $known === [] && $learned === [] ? 'no_secret' : 'signature_mismatch';
+    }
+
+    /**
+     * Every secret is tried whatever the first answered, so timing says
+     * nothing about which one was nearly right.
+     *
+     * @param  list<string>  $secrets
+     */
+    private static function signedWithAny(string $signed, string $given, array $secrets): bool
+    {
         $matched = false;
 
-        // Every secret is tried whatever the first answered, so timing says
-        // nothing about which one was nearly right.
         foreach ($secrets as $secret) {
-            if (hash_equals(hash_hmac('sha256', $timestamp.'.'.$rawBody, $secret), strtolower($given))) {
+            if (hash_equals(hash_hmac('sha256', $signed, $secret), $given)) {
                 $matched = true;
             }
         }
@@ -134,17 +164,28 @@ final class Webhooks
         }
 
         /*
-         * An order's or a payment's move: the order is read back from Banij,
-         * which notes its status locally. Deliveries arrive in any order, so
-         * the status a payload carries may already be out of date — Banij's
-         * answer now never is, and a late retry cannot set an order back.
+         * An order's or a payment's move. An order's own event carries its
+         * status and when it changed: that is kept when it is newer than what
+         * this shop holds, so a late retry cannot set an order back. Anything
+         * else (a payment, or a move without a time) marks the order to be read
+         * from Banij shortly. Nothing here asks Banij while it waits.
          */
-        $order = is_array($data['order'] ?? null) ? $data['order'] : [];
-        $id = is_string($order['id'] ?? null) ? $order['id'] : (is_string($data['order_id'] ?? null) ? $data['order_id'] : null);
+        if (str_starts_with($event, 'order.') || str_starts_with($event, 'payment.')) {
+            $order = is_array($data['order'] ?? null) ? $data['order'] : [];
+            $id = is_string($order['id'] ?? null) ? $order['id'] : (is_string($data['order_id'] ?? null) ? $data['order_id'] : null);
 
-        if ($id !== null && preg_match('/^[0-9A-Za-z]{1,64}$/', $id) === 1 && (str_starts_with($event, 'order.') || str_starts_with($event, 'payment.'))
-            && Order::query()->where('public_id', $id)->exists()) {
-            $this->orders->fetch($id);
+            if ($id === null || preg_match('/^[0-9A-Za-z]{1,64}$/', $id) !== 1) {
+                return;
+            }
+
+            $status = is_string($order['status'] ?? null) ? $order['status'] : null;
+            $changedAt = is_string($order['updated_at'] ?? null) ? $order['updated_at'] : null;
+
+            if (! str_starts_with($event, 'order.') || $status === null || ! $this->orders->follow($id, $status, $changedAt)) {
+                $this->orders->markForRefresh($id);
+            }
+
+            return;
         }
 
         // Unknown events are tolerated: acknowledged and ignored (§8.2).

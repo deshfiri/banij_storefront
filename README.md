@@ -48,7 +48,8 @@ JavaScript are plain files in `public/assets`.
 7. `php artisan storefront:doctor` — checks the database, the connection to the ERP, the website's
    status. Exit code 1 if something needs attention.
 8. Cron, every minute: `php /path/to/storefront/artisan schedule:run` (or, hourly,
-   `php artisan storefront:prune` — expired cache, abandoned baskets, unplaced checkouts).
+   `php artisan storefront:prune` — expired cache, abandoned baskets, unplaced checkouts, and the
+   orders a webhook marked to be read again).
 9. In production: `php artisan config:cache route:cache view:cache`.
 
 Behind a load balancer or proxy you control, set `TRUSTED_PROXY=1` so the client address and scheme
@@ -92,6 +93,16 @@ A Super Admin updates stores from Banij (`app/Updates`). The shop takes a versio
 `storage/app/updates/data`, swaps the code, tests its pages, and goes back by itself if they fail. `.env`, data, uploads
 and logs are never touched; a shop whose code was changed is left alone. Raise `VERSION` for every version; database
 changes must only add, because going back does not undo them.
+
+## Webhooks from Banij
+
+Banij tells the shop what changed at `/webhooks/banij-api`. Since 1.5.0 the answer never waits on Banij: an order's
+move is kept when it is newer than what the shop holds, and a payment (or a move without a time) marks the order to
+be read again by `storefront:refresh-orders`, which the schedule runs every minute. The signing secret is learned from
+Banij itself (`GET /webhook`) when a delivery does not verify, at most once a minute, so a rotation or a reconnect
+heals without anyone pasting a secret; `WEBHOOK_SECRET` in `.env` is used only until Banij has been asked once. A
+refusal says why (`stale_timestamp`, `signature_mismatch`, `no_secret`), and `storefront:doctor` says where the secret
+came from.
 
 ## Marketing and conversion tracking
 

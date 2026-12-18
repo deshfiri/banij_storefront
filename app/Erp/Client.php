@@ -78,6 +78,15 @@ final class Client
     }
 
     /**
+     * The same connection, asked once and briefly: for a question put while
+     * Banij itself waits on this shop's answer, such as a webhook.
+     */
+    public function quick(int $timeoutSeconds = 4): self
+    {
+        return new self($this->baseUrl, $this->keyId, $this->secret, $this->storefrontHost, $timeoutSeconds, $this->insecureTls, [], $this->notConnected);
+    }
+
+    /**
      * The settings that connect this store, by their `.env` names, that are
      * empty or still the example's.
      *
