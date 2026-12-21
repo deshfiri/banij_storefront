@@ -1287,6 +1287,80 @@
         lock(true);
     }
 
+    // What has been typed so far, passed on so that the shop can help with an
+    // order that is not finished. The page says so beside the number, and only a
+    // shop that wants it asks for it here. Nothing waits for it, and nothing is
+    // shown when it fails.
+    var unfinishedUrl = quoteForm ? quoteForm.getAttribute('data-unfinished-url') : null;
+
+    if (unfinishedUrl && window.fetch && window.URLSearchParams) {
+        var unfinishedTimer = null;
+        var unfinishedSaid = '';
+        var ordering = false;
+
+        var sayUnfinished = function () {
+            var typed = {};
+            clearTimeout(unfinishedTimer);
+
+            ['phone', 'name', 'email', 'line1', 'area_id'].forEach(function (name) {
+                var field = quoteForm.querySelector('[name="' + name + '"]');
+                typed[name] = field ? field.value.trim() : '';
+            });
+            typed.phone = bdMobile(typed.phone);
+
+            var said = JSON.stringify(typed);
+
+            if (ordering || !typed.phone || said === unfinishedSaid) {
+                return;
+            }
+
+            unfinishedSaid = said;
+            typed._token = csrf(quoteForm);
+
+            // `keepalive`: it still goes when the page is being closed.
+            fetch(unfinishedUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                keepalive: true,
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: new URLSearchParams(typed),
+            }).catch(function () {});
+        };
+
+        var sayUnfinishedSoon = function () {
+            clearTimeout(unfinishedTimer);
+            unfinishedTimer = setTimeout(sayUnfinished, 1500);
+        };
+
+        quoteForm.addEventListener('input', sayUnfinishedSoon);
+        quoteForm.addEventListener('change', sayUnfinishedSoon);
+
+        if (areaField) {
+            areaField.addEventListener('areachange', sayUnfinishedSoon);
+        }
+
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden') {
+                sayUnfinished();
+            }
+        });
+        window.addEventListener('pagehide', sayUnfinished);
+
+        // The order itself is on its way: there is nothing unfinished to say.
+        document.addEventListener('submit', function (event) {
+            if (event.target === quoteForm && !event.defaultPrevented) {
+                ordering = true;
+                clearTimeout(unfinishedTimer);
+            }
+        });
+        window.addEventListener('pageshow', function () {
+            ordering = false;
+        });
+
+        // Filled in already, for a customer who is signed in or came back to it.
+        sayUnfinishedSoon();
+    }
+
     /* ------------------------------------------------------------------
      * Look and feel only below: nothing here changes what a form sends.
      * ------------------------------------------------------------------ */

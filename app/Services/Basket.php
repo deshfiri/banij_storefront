@@ -6,6 +6,7 @@ use App\Models\Cart;
 use App\Models\CartItem;
 use DomainException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * A visitor's basket, kept in the database against a cookie token.
@@ -29,6 +30,16 @@ final class Basket
     public static function forToken(?string $token): self
     {
         return new self($token !== null && preg_match('/^[0-9a-f]{40}$/', $token) === 1 ? $token : null);
+    }
+
+    /**
+     * The basket a link opens again, or null when it is spent or gone.
+     */
+    public static function forResumeToken(string $token): ?self
+    {
+        $cart = preg_match('/^[a-z0-9]{12}$/', $token) === 1 ? Cart::query()->where('resume_token', $token)->first() : null;
+
+        return $cart === null ? null : self::forToken($cart->token);
     }
 
     public function token(): ?string
@@ -161,6 +172,48 @@ final class Basket
 
         if ($id !== null) {
             CartItem::query()->where('cart_id', $id)->delete();
+            // What is put in next is another basket: the old link opens nothing.
+            Cart::query()->whereKey($id)->update(['resume_token' => null]);
+        }
+    }
+
+    /**
+     * The name in the link that opens this basket again, given on first need.
+     */
+    public function resumeToken(): string
+    {
+        $cart = Cart::query()->findOrFail($this->ensure());
+
+        if ($cart->resume_token === null) {
+            // Two requests at once: the first one's name stands.
+            Cart::query()->whereKey($cart->id)->whereNull('resume_token')->update(['resume_token' => Str::lower(Str::random(12))]);
+            $cart->refresh();
+        }
+
+        return (string) $cart->resume_token;
+    }
+
+    /**
+     * Put another basket's goods in this one. What is here already stays as it
+     * is, so opening the same link twice never doubles anything.
+     */
+    public function take(self $other): void
+    {
+        $here = array_column($this->items(), 'sku');
+
+        foreach ($other->items() as $item) {
+            if (in_array($item['sku'], $here, true)) {
+                continue;
+            }
+
+            try {
+                $this->add($item['sku'], $item['quantity'], [
+                    'product_id' => $item['product_id'], 'slug' => $item['slug'], 'name' => $item['name'],
+                    'variant' => $item['variant'], 'image' => $item['image'],
+                ]);
+            } catch (DomainException) {
+                return;
+            }
         }
     }
 

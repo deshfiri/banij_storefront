@@ -123,6 +123,7 @@ class CheckoutController extends Controller
             'methods' => (array) $site['payment_methods'],
             'gateways' => (array) $site['gateways'],
             'coupons' => (bool) $site['coupons'],
+            'keepsUnfinished' => (bool) $site['unfinished_orders'],
             'pending' => $pending,
             'blocked' => $pending === null ? null : self::placementBlock($quote, $pending->payment_method, $items),
             'offer' => $pending === null || $quote === null

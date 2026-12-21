@@ -104,6 +104,9 @@ final class Site
             // The box is shown even while the shop has no coupon running: Banij
             // answers every code, and the customer always finds the box in one place.
             'coupons' => array_key_exists('coupons', $checkout),
+            // Whether Banij keeps what a shopper typed and did not send (1.6.0);
+            // an older one never says, and then nothing is passed on.
+            'unfinished_orders' => ($checkout['unfinished_orders'] ?? false) === true,
             // Whether a cash-on-delivery customer confirms with an SMS code. Only
             // what the ERP said: when it is silent (an older ERP) the code is asked for.
             'sms_verification_required' => (bool) ($checkout['sms_verification_required'] ?? true),
