@@ -91,8 +91,9 @@ public/assets/    CSS, JS, images
 A Super Admin updates stores from Banij (`app/Updates`). The shop takes a version only with a genuine signature
 (`config/updates.php` holds the public key; with none, the updater is off). It checks itself, copies its data to
 `storage/app/updates/data`, swaps the code, tests its pages, and goes back by itself if they fail. `.env`, data, uploads
-and logs are never touched; a shop whose code was changed is left alone. Raise `VERSION` for every version; database
-changes must only add, because going back does not undo them.
+and logs are never touched; a shop whose code was changed is left alone. The hosting needs PHP's `sodium`, `zip` and
+`dom` extensions: without one the shop takes no version and tells Banij which is missing. Raise `VERSION` for every
+version; database changes must only add, because going back does not undo them.
 
 ## Webhooks from Banij
 
