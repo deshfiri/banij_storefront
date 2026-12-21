@@ -38,6 +38,9 @@ final class UpdateTestShop
 
     public ?array $wanted = null;
 
+    /** Whether its hosting has PHP's dom extension. */
+    public bool $dom = true;
+
     /** @var list<string> */
     public array $pieces = [];
 
@@ -153,12 +156,20 @@ final class UpdateTestShop
         {
             public bool $elsewhere = false;
 
+            public bool $dom = true;
+
+            protected function hasDom(): bool
+            {
+                return $this->dom && parent::hasDom();
+            }
+
             protected function servedFromHere(): bool
             {
                 return ! $this->elsewhere;
             }
         };
         $updater->elsewhere = $servedElsewhere;
+        $updater->dom = $this->dom;
         $left = false;
         $updater->at($this->base, function () use (&$left): void {
             $left = true;
@@ -246,6 +257,28 @@ it('says what its hosting lacks each time it asks, so Banij knows before sending
 
     parse_str($this->shop->erp->calls('GET', '/updates')[0]['query'], $asked);
     expect($asked)->toMatchArray(['needs' => 'not_writable:/public', 'php' => PHP_VERSION]);
+});
+
+it('takes no version without PHP\'s dom extension, which product descriptions need, and says so', function () {
+    $this->shop->dom = false;
+    $this->shop->run();
+
+    parse_str($this->shop->erp->calls('GET', '/updates')[0]['query'], $asked);
+
+    expect($asked['needs'])->toBe('dom')
+        ->and(collect($this->shop->told)->last())->toMatchArray(['version' => '1.1.0', 'target' => '1.2.0', 'attempt' => '7', 'state' => 'manual', 'reason' => 'php_extension', 'detail' => 'dom'])
+        // Stopped before anything was fetched or moved.
+        ->and($this->shop->erp->calls('GET', '/updates/1.2.0/chunks/0'))->toBe([])
+        ->and($this->shop->text('VERSION'))->toBe("1.1.0\n")
+        ->and($this->shop->visit('/'))->toBeNull();
+
+    // Switched on at the hosting: the next try goes through.
+    $this->shop->dom = true;
+    $this->shop->wanted['attempt'] = '8';
+    $this->shop->run();
+    $this->shop->run();
+
+    expect($this->shop->state())->toMatchArray(['state' => 'updated', 'version' => '1.2.0']);
 });
 
 it('tells Banij when it runs the version already, rather than leaving it to ask', function () {

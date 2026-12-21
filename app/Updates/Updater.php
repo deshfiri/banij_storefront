@@ -6,6 +6,7 @@ use App\Erp\Client;
 use App\Erp\ErpException;
 use BanijStoreSwap;
 use Closure;
+use DOMDocument;
 use Illuminate\Support\Facades\Artisan;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -220,7 +221,7 @@ class Updater
     /**
      * What this hosting lacks for the shop to update itself, said to Banij each
      * time it asks, so the lack shows before a version is sent: `sodium`, `zip`,
-     * `not_writable:<folder>`, or `none`.
+     * `dom`, `not_writable:<folder>`, or `none`.
      */
     private function needs(): string
     {
@@ -234,6 +235,10 @@ class Updater
             $needs[] = 'zip';
         }
 
+        if (! $this->hasDom()) {
+            $needs[] = 'dom';
+        }
+
         foreach ($this->writableFolders() as $folder) {
             if (! is_writable($this->base.$folder)) {
                 $needs[] = 'not_writable:'.($folder === '' ? '/' : $folder);
@@ -241,6 +246,16 @@ class Updater
         }
 
         return $needs === [] ? 'none' : implode(',', array_slice($needs, 0, 10));
+    }
+
+    /**
+     * PHP's `dom` extension, which SafeHtml cleans formatted text with: without
+     * it, a product with a formatted description answers 500 while the rest of
+     * the shop works.
+     */
+    protected function hasDom(): bool
+    {
+        return class_exists(DOMDocument::class);
     }
 
     /**
@@ -266,6 +281,10 @@ class Updater
 
         if (! class_exists(ZipArchive::class)) {
             throw UpdateStopped::manual('php_extension', 'zip');
+        }
+
+        if (! $this->hasDom()) {
+            throw UpdateStopped::manual('php_extension', 'dom');
         }
 
         if (! $this->servedFromHere()) {
