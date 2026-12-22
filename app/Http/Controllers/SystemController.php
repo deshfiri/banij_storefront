@@ -264,7 +264,7 @@ class SystemController extends Controller
         $base = rtrim((string) config('app.url'), '/');
 
         return response(
-            "User-agent: *\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order/\nDisallow: /track\nDisallow: /payment/\nDisallow: /api/\n"
+            "User-agent: *\nDisallow: /cart\nDisallow: /checkout\nDisallow: /c/\nDisallow: /order/\nDisallow: /track\nDisallow: /payment/\nDisallow: /api/\n"
             .($base !== '' ? "Sitemap: {$base}/sitemap.xml\n" : ''),
         )->header('Content-Type', 'text/plain');
     }

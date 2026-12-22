@@ -10,10 +10,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * @property int $id
  * @property string $token
+ * @property string|null $resume_token the name in the link that opens it again; null until it is needed
  */
 class Cart extends Model
 {
-    protected $fillable = ['token'];
+    protected $fillable = ['token', 'resume_token'];
 
     /**
      * @return HasMany<CartItem, $this>

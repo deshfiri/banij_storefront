@@ -9,6 +9,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\SystemController;
 use App\Http\Controllers\TrackingController;
+use App\Http\Controllers\UnfinishedOrderController;
 use App\Http\Controllers\VerificationController;
 use App\Http\Middleware\CaptureAttribution;
 use App\Http\Middleware\LoadStorefront;
@@ -43,6 +44,8 @@ Route::middleware([LoadStorefront::class, CaptureAttribution::class])->group(fun
     Route::get('/checkout', [CheckoutController::class, 'form'])->name('checkout.form');
     Route::post('/checkout', [CheckoutController::class, 'submit'])->name('checkout.submit');
     Route::post('/checkout/quote', [CheckoutController::class, 'quote'])->name('checkout.quote');
+    Route::post('/checkout/unfinished', [UnfinishedOrderController::class, 'keep'])->name('unfinished.keep')->middleware('throttle:20,1');
+    Route::get('/c/{token}', [UnfinishedOrderController::class, 'open'])->name('unfinished.open')->middleware('throttle:30,1');
     Route::get('/checkout/{token}', [CheckoutController::class, 'resume'])->name('checkout.resume');
     Route::post('/checkout/{token}/place', [CheckoutController::class, 'place'])->name('checkout.place');
 

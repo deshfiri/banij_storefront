@@ -119,6 +119,8 @@
     "checkout.no_methods": "This shop cannot take a payment right now.",
     "checkout.back": "Back to cart",
     "checkout.cart_changed": "Your cart changed. Check your items and try again.",
+    "checkout.phone_note": "If you do not finish, we may contact you about this order.",
+    "checkout.basket_gone": "Those items are no longer saved. Please choose them again.",
     "checkout.error.name": "Please enter your full name.",
     "checkout.error.phone": "Enter a valid Bangladeshi mobile number, e.g. 01712345678.",
     "checkout.error.email": "That email address does not look right.",

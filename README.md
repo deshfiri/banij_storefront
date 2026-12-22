@@ -16,6 +16,9 @@ it again.
 - A cart that remembers SKUs and quantities (never prices) and is priced by `POST /checkout/quote`.
 - Guest checkout with cash on delivery or online payment, direct order submission, and
   confirmation on checkout when the total changes.
+- Orders left unfinished: while Banij asks for it (`site.checkout.unfinished_orders`), what a shopper
+  typed at checkout is passed on so the shop can follow it up, and `/c/{token}` opens the goods again.
+  The page says so under the phone box; this storefront keeps none of it.
 - Order page: pay, cancel, confirm a cash-on-delivery code, request a return.
 - Order lookup by reference **and** mobile number (rate-limited). Knowing a number grants nothing.
 - English and Bangla, light and dark, mobile-first.

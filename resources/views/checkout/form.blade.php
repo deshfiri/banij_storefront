@@ -74,7 +74,7 @@
                 </section>
             </form>
         @else
-        <form id="checkout-form" class="co-form" action="{{ route('checkout.submit') }}" method="post" novalidate data-once data-checkout data-quote-url="{{ route('checkout.quote') }}"@if (app(\App\Support\Tracking::class)->active()) data-track-checkout="{{ json_encode($trackItems ?? [], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}"@endif>
+        <form id="checkout-form" class="co-form" action="{{ route('checkout.submit') }}" method="post" novalidate data-once data-checkout data-quote-url="{{ route('checkout.quote') }}"@if ($keepsUnfinished) data-unfinished-url="{{ route('unfinished.keep') }}"@endif @if (app(\App\Support\Tracking::class)->active()) data-track-checkout="{{ json_encode($trackItems ?? [], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}"@endif>
             @csrf
             <input type="hidden" name="checkout_intent" value="{{ old('checkout_intent', bin2hex(random_bytes(20))) }}">
             <input type="hidden" name="checkout_offer" value="">
@@ -131,6 +131,7 @@
                         <label for="phone">{{ t('checkout.phone') }} <span class="co-req" aria-hidden="true">*</span></label>
                         <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" required maxlength="17" placeholder="01XXXXXXXXX" value="{{ old('phone', $prefill['phone'] ?? '') }}" data-msg="{{ t('checkout.error.phone') }}"{!! $invalid('phone') !!} data-bd-phone pattern="(\+?88)?01[3-9][0-9]{8}" title="{{ t('checkout.phone_hint') }}" data-msg-phone="{{ t('checkout.error.phone') }}">
                         @if ($errors->has('phone'))<p class="co-error" id="err-phone" role="alert">{{ $errors->first('phone') }}</p>@endif
+                        @if ($keepsUnfinished)<p class="co-phone-note">{{ t('checkout.phone_note') }}</p>@endif
                     </div>
                     <div class="co-field">
                         <label for="email">{{ t('checkout.email') }} <span class="co-opt">{{ t('checkout.optional') }}</span></label>
