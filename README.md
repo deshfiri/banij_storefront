@@ -56,7 +56,9 @@ JavaScript are plain files in `public/assets`.
 9. In production: `php artisan config:cache route:cache view:cache`.
 
 Behind a load balancer or proxy you control, set `TRUSTED_PROXY=1` so the client address and scheme
-are read from `X-Forwarded-*`. Leave it `0` otherwise.
+are read from `X-Forwarded-For` and `X-Forwarded-Proto`. Leave it `0` otherwise. When the server can
+also be reached without the proxy, give the proxy's addresses or ranges instead, comma separated
+(`TRUSTED_PROXY=10.0.0.5,173.245.48.0/20`), so a visitor cannot choose their own address.
 
 Local development: `php artisan serve`.
 

@@ -75,6 +75,29 @@ it('refuses a wrong password without saying which part was wrong', function () {
     $this->assertGuest();
 });
 
+it('stops guessing at one account from many addresses, and lets its owner in after the wait', function () {
+    storefrontCustomer();
+
+    // Each try from an address of its own, and the number written a different way each time.
+    foreach (['01712345678', '+8801712345678', '8801712345678', '01712-345678', '01712 345678'] as $i => $written) {
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.'.($i + 1)]);
+        storefrontPost($this, '/login', ['login' => $written, 'password' => 'guess-'.$i])->assertSessionHasErrors(['login' => t('auth.error.failed')]);
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.50']);
+    storefrontPost($this, '/login', ['login' => '01712345678', 'password' => 'secret-pass-1'])->assertSessionHasErrors(['login' => t('auth.error.too_many')]);
+    $this->assertGuest();
+
+    // Another account is not held up by it.
+    storefrontCustomer(['mobile' => '01812345678', 'email' => 'rafi@example.com']);
+    storefrontPost($this, '/login', ['login' => 'rafi@example.com', 'password' => 'secret-pass-1'])->assertRedirect(route('account.orders'));
+    auth()->logout();
+
+    $this->travel(16)->minutes();
+    storefrontPost($this, '/login', ['login' => '01712345678', 'password' => 'secret-pass-1'])->assertRedirect(route('account.orders'));
+    $this->assertAuthenticated();
+});
+
 it('signs out', function () {
     $this->actingAs(storefrontCustomer());
 

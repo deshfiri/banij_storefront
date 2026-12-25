@@ -413,6 +413,7 @@
     "auth.reset_done": "Your password has been changed. Please sign in.",
     "auth.error.fill_in": "Enter your mobile number or email and your password.",
     "auth.error.failed": "That mobile number or email and password do not match an account.",
+    "auth.error.too_many": "Too many tries for this account. Please wait a few minutes and try again.",
     "auth.error.mobile_taken": "An account already uses this mobile number. Try signing in.",
     "auth.error.email_taken": "An account already uses this email. Try signing in.",
     "auth.error.password_short": "Use at least :n characters.",

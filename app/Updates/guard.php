@@ -42,15 +42,28 @@ if (time() > (int) $banijGuardNotes['until'] || (int) $banijGuardNotes['tries'] 
 $banijGuardPath = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
 
 if (str_ends_with($banijGuardPath, '/banij/update') && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-    $banijGuardNotes['tries']++;
-    BanijStoreSwap::write($banijGuard.'/guard.json', (string) json_encode($banijGuardNotes));
-
-    register_shutdown_function(static function () use ($banijGuardUndo, $banijGuardNotes): void {
+    // A try is counted once the new version has answered, and only when it could
+    // not: anybody may post to this address, and the new version refuses what
+    // Banij did not sign, so only a call it failed on is held against it.
+    register_shutdown_function(static function () use ($banijGuard, $banijGuardUndo, $banijGuardNotes): void {
         $error = error_get_last();
 
         if ($error !== null && is_file((string) $banijGuardNotes['page'])
             && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_RECOVERABLE_ERROR], true)) {
             $banijGuardUndo('stopped');
+
+            return;
+        }
+
+        $status = http_response_code();
+
+        if (is_int($status) && $status >= 500 && is_file((string) $banijGuardNotes['page'])) {
+            $notes = json_decode((string) @file_get_contents($banijGuard.'/guard.json'), true);
+
+            if (is_array($notes)) {
+                $notes['tries'] = (int) ($notes['tries'] ?? 0) + 1;
+                BanijStoreSwap::write($banijGuard.'/guard.json', (string) json_encode($notes));
+            }
         }
     });
 
