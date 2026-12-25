@@ -38,7 +38,7 @@ final class Visitor
      */
     private static function ip(Request $request): ?string
     {
-        if (! config('storefront.trusted_proxy') && $request->headers->has('X-Forwarded-For')) {
+        if (! TrustedProxies::configured() && $request->headers->has('X-Forwarded-For')) {
             return null;
         }
 

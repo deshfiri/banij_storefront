@@ -178,8 +178,11 @@ final class UpdateTestShop
         return $left;
     }
 
-    /** As public/index.php does before anything else. What the visitor was shown, or null when let through. */
-    public function visit(string $path = '/', string $method = 'GET'): ?string
+    /**
+     * As public/index.php does before anything else. What the visitor was shown, or null when let through.
+     * $answered is the status the shop's own code then gives the request it was let through with.
+     */
+    public function visit(string $path = '/', string $method = 'GET', ?int $answered = null): ?string
     {
         $page = $this->base.'/storage/framework/maintenance.php';
 
@@ -187,7 +190,8 @@ final class UpdateTestShop
             return null;
         }
 
-        $code = '$_SERVER["REQUEST_URI"]='.var_export($path, true).';$_SERVER["REQUEST_METHOD"]='.var_export($method, true).';require '.var_export($page, true).';echo "THROUGH";';
+        $answer = $answered === null ? '' : 'http_response_code('.$answered.');';
+        $code = '$_SERVER["REQUEST_URI"]='.var_export($path, true).';$_SERVER["REQUEST_METHOD"]='.var_export($method, true).';require '.var_export($page, true).';'.$answer.'echo "THROUGH";';
         $out = (string) shell_exec(escapeshellarg(PHP_BINARY).' -r '.escapeshellarg($code));
 
         return $out === 'THROUGH' ? null : $out;
@@ -433,9 +437,12 @@ it('goes back even when the new version cannot start at all', function (string $
         $this->shop->put('storage/app/updates/guard.json', json_encode($notes));
         expect($this->shop->visit('/'))->toBeNull();
     } elseif ($how === 'tries') {
-        foreach (range(1, 5) as $try) {
-            $this->shop->visit('/banij/update', 'POST');
+        // Banij's calls reach the new version, which fails on every one of them.
+        foreach (range(1, 4) as $try) {
+            $this->shop->visit('/banij/update', 'POST', answered: 500);
         }
+
+        expect($this->shop->visit('/'))->toBeNull();
     } else {
         $code = '$_SERVER["REQUEST_URI"]="/banij/update";$_SERVER["REQUEST_METHOD"]="POST";require '.var_export($notes['page'], true).';this_is_not_there();';
         shell_exec(escapeshellarg(PHP_BINARY).' -d display_errors=0 -r '.escapeshellarg($code).' 2>/dev/null');
@@ -460,6 +467,25 @@ it('goes back even when the new version cannot start at all', function (string $
     $this->shop->run();
     expect($this->shop->text('VERSION'))->toBe("1.2.0\n");
 })->with(['time', 'tries', 'crash']);
+
+it('is not sent back by posts Banij did not sign', function () {
+    $this->shop->run();
+
+    // Anybody may post to the address while the new version waits for Banij; it
+    // refuses what is not signed, and that is no fault of the new version.
+    foreach (range(1, 10) as $try) {
+        expect($this->shop->visit('/banij/update', 'POST', answered: 401))->toBeNull();
+    }
+
+    expect(json_decode($this->shop->text('storage/app/updates/guard.json'), true)['tries'])->toBe(0)
+        ->and($this->shop->visit('/'))->toContain('Back in a moment')
+        ->and($this->shop->text('VERSION'))->toBe("1.2.0\n");
+
+    $this->shop->run();
+
+    expect($this->shop->state())->toMatchArray(['state' => 'updated', 'version' => '1.2.0'])
+        ->and($this->shop->visit('/'))->toBeNull();
+});
 
 it('puts everything back when a part of it cannot be moved', function () {
     // The package is whole, but one file cannot go where it belongs.

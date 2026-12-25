@@ -5,7 +5,9 @@ return [
     'locales' => ['en', 'bn'],
 
     // Behind a load balancer or proxy you control: believe X-Forwarded-For and -Proto.
-    'trusted_proxy' => (bool) env('TRUSTED_PROXY', false),
+    // "1" believes any machine in front; the proxy's addresses or ranges, comma
+    // separated, believe those alone (App\Support\TrustedProxies).
+    'trusted_proxy' => env('TRUSTED_PROXY', false),
 
     // Both are the signing secrets the ERP shows when it registers a webhook; the
     // second is the one being retired during a rotation.

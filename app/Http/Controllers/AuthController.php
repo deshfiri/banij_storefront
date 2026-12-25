@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
@@ -67,10 +68,21 @@ class AuthController extends Controller
             ? ['email' => mb_strtolower($login)]
             : ['mobile' => Customer::normaliseMobile($login)];
 
+        // The route allows ten tries an address a minute; this is five a quarter
+        // of an hour for one account, so changing address buys a guesser nothing.
+        $tries = 'login:'.hash('sha256', (string) json_encode($credentials));
+
+        if (RateLimiter::tooManyAttempts($tries, 5)) {
+            return back()->withErrors(['login' => t('auth.error.too_many')])->onlyInput('login');
+        }
+
         if (! Auth::attempt($credentials + ['password' => $password], $request->boolean('remember'))) {
+            RateLimiter::hit($tries, 900);
+
             return back()->withErrors(['login' => t('auth.error.failed')])->onlyInput('login');
         }
 
+        RateLimiter::clear($tries);
         $request->session()->regenerate();
         $this->keepOrdersFromThisVisit($request);
         $this->syncLater($request->user());
